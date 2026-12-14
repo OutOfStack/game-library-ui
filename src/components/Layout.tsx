@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react'
 import { Box, Container } from '@mui/material'
 
 import Header, { ISearchFieldProps, IDarkModeProps } from './Header'
 
 
 interface ILayoutProps {
-  children: JSX.Element,
+  children: ReactNode,
   searchFieldProps: ISearchFieldProps,
   darkModeProps: IDarkModeProps
 }

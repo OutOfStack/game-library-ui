@@ -1,8 +1,11 @@
-import { render } from '@testing-library/react'
-import { test, expect } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { afterEach, test, expect, vi } from 'vitest'
 import App from './App'
 
-test('renders the app component', () => {
-  const { container } = render(<App />)
-  expect(container.firstChild).toBeInTheDocument()
+afterEach(() => vi.unstubAllGlobals())
+
+test('renders the lazily loaded landing page through the router', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([])))
+  render(<App />)
+  expect(await screen.findByRole('banner')).toBeInTheDocument()
 })

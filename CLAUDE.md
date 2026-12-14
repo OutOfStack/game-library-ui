@@ -116,6 +116,9 @@ src/
 - Linting: ESLint configured via `.eslintrc.json` (React recommended rules)
 - NEVER change existing code styling like importing every component on individual line or adding ';' at the end of line.
 
+### Git
+- Never add a `Co-Authored-By` trailer or any other AI attribution to commit messages or PR descriptions.
+
 ## Security & Configuration
 
 ### Environment Variables

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, Typography } from '@mui/material'
 
 
@@ -12,7 +13,7 @@ export interface IModalProps {
   submitActionName: string,
   submitDisabled?: boolean,
   handleSubmit: () => void,
-  children: JSX.Element
+  children: ReactNode
 }
 
 const Modal = (props: IModalProps) => {
@@ -24,7 +25,7 @@ const Modal = (props: IModalProps) => {
       <DialogTitle sx={{textAlign: 'center'}}>{title}</DialogTitle>
       <DialogContent>
         {dialogText ||
-          <Grid container direction="column" sx={{ alignItems: "center" }}>
+          <Grid container sx={{ flexDirection: "column", alignItems: "center" }}>
             {children}
             {dialogErrorText && 
               <Grid sx={{ width: matchesMd ? '400px' : '100%', pt: 2 }}>

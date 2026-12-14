@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Box, CircularProgress, Typography } from '@mui/material'
 import { useNavigate, useSearchParams } from 'react-router'
 
-import useAuth from '../hooks/useAuth'
+import { useAuth } from '../hooks/useAuth'
 import { IToken } from '../types/Auth/Claims'
 import { IValidationResponse } from '../types/Validation'
 import { getGitHubAuthErrorMessage, githubAuthStateKey } from '../utils/githubAuth'

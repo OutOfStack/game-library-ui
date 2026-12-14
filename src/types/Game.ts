@@ -21,6 +21,27 @@ interface IGame {
 	websites: string[]
 }
 
+interface IGameSummary {
+	id: number,
+	name: string,
+	releaseDate: string,
+	logoUrl: string,
+	rating: number,
+	slug: string
+}
+
+interface IGameMode {
+	id: number,
+	name: string
+}
+
+interface IGameDetails extends IGame {
+	trailers: string[],
+	gameModes: IGameMode[],
+	similarGames: IGameSummary[],
+	franchiseGames: IGameSummary[]
+}
+
 /**
  * IGames represents games get model
  */
@@ -119,6 +140,8 @@ export const isScreenshotImage = (image: IUploadedImage): boolean => {
 
 export type { 
 	IGame, 
+	IGameDetails,
+	IGameSummary,
 	IGames, 
 	IGamesFilter, 
 	ICreateGame, 

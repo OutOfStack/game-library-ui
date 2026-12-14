@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom'
+import '@testing-library/jest-dom/vitest'
 import { vi } from 'vitest'
 
 // Node 24 compatibility: Mock AbortController/AbortSignal for React Router
@@ -60,20 +60,13 @@ class LocalStorageMock implements Storage {
   }
 }
 
-const localStorageMock = new LocalStorageMock()
-global.localStorage = localStorageMock
-
-// Also set it on window for jsdom StorageEvent compatibility
 Object.defineProperty(window, 'localStorage', {
-  value: localStorageMock,
+  value: new LocalStorageMock(),
   writable: true
 })
 
-const sessionStorageMock = new LocalStorageMock()
-global.sessionStorage = sessionStorageMock
-
 Object.defineProperty(window, 'sessionStorage', {
-  value: sessionStorageMock,
+  value: new LocalStorageMock(),
   writable: true
 })
 

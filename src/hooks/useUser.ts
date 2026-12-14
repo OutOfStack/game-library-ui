@@ -1,27 +1,25 @@
+import { useQuery } from '@tanstack/react-query'
 import config from '../api-clients/endpoints'
 import { authorizedRequestConfig } from './request/requestConfig'
-import { baseRequest } from './request/baseRequest'
-import useAuth from './useAuth'
-import { IGetUserRatings, IGetUserRatingsResponse } from '../types/Rating'
+import { queryRequest } from './request/baseRequest'
+import { useAuth } from './useAuth'
+import { IGetUserRatingsResponse } from '../types/Rating'
 
-const useUser = () => {
-  const endpoint = `${config.gamesSvc.domain}${config.gamesSvc.user}`
+const endpoint = `${config.gamesSvc.domain}${config.gamesSvc.user}`
 
-  const { getAccessToken, notAuthenticatedMsg } = useAuth()
+export const useUserRatings = (userId: string | undefined, gameIds: number[]) => {
+  const { requireAccessToken } = useAuth()
 
-  const fetchRatings = async (data: IGetUserRatings) => {
-    const url = `${endpoint}/ratings`
-    const token = await getAccessToken()
-    if (!token) {
-      return [null, notAuthenticatedMsg] as [null, string]
+  return useQuery({
+    queryKey: ['ratings', userId, gameIds],
+    enabled: !!userId && gameIds.length > 0,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const token = await requireAccessToken()
+      return queryRequest<IGetUserRatingsResponse>(`${endpoint}/ratings`, {
+        ...authorizedRequestConfig('POST', token, { gameIds }),
+        signal
+      })
     }
-    const response = await baseRequest<IGetUserRatingsResponse>(url, authorizedRequestConfig("POST", token, data))
-    return response
-  }
-
-  return {
-    fetchRatings
-  }
+  })
 }
-
-export default useUser

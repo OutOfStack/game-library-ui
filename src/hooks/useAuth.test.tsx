@@ -7,7 +7,7 @@ vi.mock('jwt-decode', () => ({
   jwtDecode: (token: string) => decodeImpl(token)
 }))
 
-import useAuth from './useAuth'
+import { useAuth } from './useAuth'
 
 const lsKey = 'gl_user_token'
 const originalFetch = global.fetch
@@ -96,7 +96,6 @@ describe('useAuth', () => {
   })
 
   test('refreshes expired token via getAccessToken and updates storage', async () => {
-    const originalFetch = global.fetch
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -128,7 +127,6 @@ describe('useAuth', () => {
   })
 
   test('clears storage when refresh fails', async () => {
-    const originalFetch = global.fetch
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
       status: 401,
@@ -162,7 +160,6 @@ describe('useAuth', () => {
   })
 
   test('coalesces concurrent refresh attempts into one network call', async () => {
-    const originalFetch = global.fetch
     let resolveJson: (value: any) => void = () => {}
     const jsonPromise = new Promise((resolve) => {
       resolveJson = resolve
@@ -201,6 +198,53 @@ describe('useAuth', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(tokens).toEqual(['refreshed-token', 'refreshed-token'])
 
+  })
+
+  test('restores the session from the refresh cookie once per page load', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-length': '1' }),
+      json: async () => ({ accessToken: 'restored-token' })
+    } as Response)
+    global.fetch = fetchMock as any
+    // a fresh module is a fresh page load: earlier tests already used this one's restore
+    vi.resetModules()
+    const { useAuth: useFreshAuth } = await import('./useAuth')
+
+    const { result } = renderHook(() => useFreshAuth())
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true))
+    expect(JSON.parse(localStorage.getItem(lsKey)!).accessToken).toBe('restored-token')
+
+    // later mounts on the same page don't retry, even with no token stored
+    localStorage.removeItem(lsKey)
+    renderHook(() => useFreshAuth())
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([
+    ['succeeds', { ok: true, status: 200, json: async () => ({ accessToken: 'refreshed-token' }) }],
+    ['fails', { ok: false, status: 401, statusText: 'Unauthorized', json: async () => ({ error: 'invalid' }) }]
+  ])('keeps a sign-in that lands while a refresh %s', async (_, refreshResponse) => {
+    let resolveFetch: (value: Response) => void = () => {}
+    global.fetch = vi.fn(() => new Promise<Response>(resolve => { resolveFetch = resolve })) as any
+    const now = Math.floor(Date.now() / 1000)
+    decodeImpl = (token: string) => token === 'expired-token'
+      ? { exp: now - 100, nbf: now - 200, user_role: 'user', username: 'tester' }
+      : { exp: now + 3600, nbf: now - 60, user_role: 'user', username: 'tester' }
+    localStorage.setItem(lsKey, JSON.stringify({ accessToken: 'expired-token' }))
+    const { result } = renderHook(() => useAuth())
+
+    let token = ''
+    await act(async () => {
+      const pending = result.current.getAccessToken()
+      result.current.setUserTokenStorage({ accessToken: 'signed-in-token' })
+      resolveFetch({ ...refreshResponse, headers: new Headers({ 'content-length': '1' }) } as Response)
+      token = await pending
+    })
+
+    expect(token).toBe('signed-in-token')
+    expect(JSON.parse(localStorage.getItem(lsKey)!).accessToken).toBe('signed-in-token')
   })
 
   test('signs in with GitHub using the authorization code', async () => {

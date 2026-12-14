@@ -1,28 +1,21 @@
+import { useQuery } from '@tanstack/react-query'
 import config from '../api-clients/endpoints'
 import { getRequestConfig } from './request/requestConfig'
-import { baseRequest } from './request/baseRequest'
+import { queryRequest } from './request/baseRequest'
 import { IGenre } from '../types/Genre'
 
-const useGenres = () => {
-  const endpoint = `${config.gamesSvc.domain}${config.gamesSvc.genres}`
+const endpoint = `${config.gamesSvc.domain}${config.gamesSvc.genres}`
 
-  const fetchGenres = async () => {
-    const url = endpoint
-    const response = await baseRequest<IGenre[]>(url, getRequestConfig)
-    return response
-  }
+export const useGenres = (enabled: boolean) => useQuery({
+  queryKey: ['genres'],
+  queryFn: ({ signal }) => queryRequest<IGenre[]>(endpoint, { ...getRequestConfig, signal }),
+  staleTime: Infinity,
+  enabled
+})
 
-  const fetchTopGenres = async () => {
-    const url = `${endpoint}/top`
-    const response = await baseRequest<IGenre[]>(url, getRequestConfig)
-    return response
-  }
-
-  return {
-    fetchGenres,
-    fetchTopGenres
-  }
-}
-
-export default useGenres
+export const useTopGenres = () => useQuery({
+  queryKey: ['top', 'genres'],
+  queryFn: ({ signal }) => queryRequest<IGenre[]>(`${endpoint}/top`, { ...getRequestConfig, signal }),
+  staleTime: Infinity
+})
 

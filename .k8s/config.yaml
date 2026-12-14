@@ -5,7 +5,7 @@ metadata:
     namespace: game-library
 data:
     GAMES_URL: https://_K8S_URL_/_api
-    AUTH_URL: https://_K8S_URL_/_auth
+    AUTH_URL: /_auth
     GOOGLE_CLIENT_ID: _GOOGLE_CLIENT_ID_
     GITHUB_CLIENT_ID: _GITHUB_CLIENT_ID_
     EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS: "120"

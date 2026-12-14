@@ -3,13 +3,16 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { Container, CssBaseline, Typography, useMediaQuery } from '@mui/material'
 import { ThemeProvider, createTheme, StyledEngineProvider } from '@mui/material/styles'
 import { GoogleOAuthProvider } from '@react-oauth/google'
+import { QueryClientProvider } from '@tanstack/react-query'
 
 import Header from './components/Header'
 import GitHubCallbackPage from './views/GitHubCallback'
+import { createQueryClient } from './utils/queryClient'
 const Landing = lazy(() => import('./views/Landing'))
 
 
 const dmKey = 'gl_dark_mode'
+const queryClient = createQueryClient()
 
 const App = () => {
 
@@ -177,7 +180,9 @@ const App = () => {
       <StyledEngineProvider injectFirst>
         <ThemeProvider theme={theme}>
           <CssBaseline />
-          <RouterProvider router={router} />
+          <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+          </QueryClientProvider>
         </ThemeProvider>
       </StyledEngineProvider>
     </GoogleOAuthProvider>

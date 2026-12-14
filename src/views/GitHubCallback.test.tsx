@@ -19,7 +19,7 @@ vi.mock('react-router', async () => {
 })
 
 vi.mock('../hooks/useAuth', () => ({
-  default: () => ({
+  useAuth: () => ({
     signInWithGitHub: signInWithGitHubMock,
     setUserTokenStorage: setUserTokenStorageMock
   })
