@@ -1,5 +1,5 @@
 # Stage 1 - Build app
-FROM oven/bun:1-alpine AS builder
+FROM oven/bun:1.4-alpine AS builder
 WORKDIR /usr/src/app
 
 # Copy package.json and bun.lock
@@ -15,7 +15,7 @@ COPY . /usr/src/app
 RUN bun run build
 
 # Stage 2 - Run app with Nginx
-FROM nginx:1.29-alpine3.22
+FROM nginx:1.31-alpine3.24
 
 # Install bash for env.sh
 RUN apk add --no-cache bash
