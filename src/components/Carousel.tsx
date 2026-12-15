@@ -4,8 +4,10 @@ import { useTheme } from '@mui/material/styles'
 import CircleIcon from '@mui/icons-material/Circle'
 import ArrowForwardIosOutlinedIcon from '@mui/icons-material/ArrowForwardIosOutlined'
 import ArrowBackIosOutlinedIcon from '@mui/icons-material/ArrowBackIosOutlined'
-import Slider, { CustomArrowProps } from 'react-slick'
+import ReactSlick, { CustomArrowProps } from 'react-slick'
 
+// react-slick is CommonJS: the bundler's default import is its exports object, with the component under `default`
+const Slider = (ReactSlick as unknown as { default?: typeof ReactSlick }).default ?? ReactSlick
 
 interface ICarousel {
   imgUrls: string[],
