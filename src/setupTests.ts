@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom/vitest'
+import { configure } from '@testing-library/react'
 import { vi } from 'vitest'
+
+// Rendering a whole page or dialog can outlast the default 1s wait on a busy machine
+configure({ asyncUtilTimeout: 4000 })
 
 // Node 24 compatibility: Mock AbortController/AbortSignal for React Router
 if (typeof global.AbortController === 'undefined') {

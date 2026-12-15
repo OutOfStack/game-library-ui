@@ -1,13 +1,17 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { ComponentProps } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 import { IGameDetails } from '../types/Game'
 import { createQueryClient } from '../utils/queryClient'
 import GameDetails from './GameDetails'
 
-vi.mock('../hooks/useGames', () => ({ useGames: () => ({ rate: vi.fn() }) }))
+const rate = vi.fn()
+vi.mock('../hooks/useGames', () => ({ useGames: () => ({ rate, refreshGames: vi.fn() }) }))
+
+beforeEach(() => rate.mockReset())
 
 const game: IGameDetails = {
   id: 1,
@@ -29,17 +33,17 @@ const game: IGameDetails = {
   franchiseGames: [{ id: 3, name: 'Franchise', releaseDate: '2022-01-01', logoUrl: 'franchise.jpg', rating: 5, slug: 'franchise' }]
 }
 
-const renderDetails = (details: IGameDetails = game, handleSelectGame = vi.fn()) => render(
+const renderDetails = (props: Partial<ComponentProps<typeof GameDetails>> = {}) => render(
   <ThemeProvider theme={createTheme()}>
     <QueryClientProvider client={createQueryClient()}>
-      <GameDetails open handleClose={vi.fn()} game={details} handleSelectGame={handleSelectGame} />
+      <GameDetails open handleClose={vi.fn()} game={game} handleSelectGame={vi.fn()} {...props} />
     </QueryClientProvider>
   </ThemeProvider>
 )
 
 test('renders rich detail sections and selects a related game', () => {
   const handleSelectGame = vi.fn()
-  renderDetails(game, handleSelectGame)
+  renderDetails({ handleSelectGame })
 
   expect(screen.getByText('Single player')).toBeInTheDocument()
   expect(screen.getByTitle('Game trailer')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/first')
@@ -52,10 +56,24 @@ test('renders rich detail sections and selects a related game', () => {
 })
 
 test('omits empty rich detail sections', () => {
-  renderDetails({ ...game, trailers: [], gameModes: [], similarGames: [], franchiseGames: [] })
+  renderDetails({ game: { ...game, trailers: [], gameModes: [], similarGames: [], franchiseGames: [] } })
 
   expect(screen.queryByText('Game Modes')).not.toBeInTheDocument()
   expect(screen.queryByTitle('Game trailer')).not.toBeInTheDocument()
   expect(screen.queryByText('Similar Games')).not.toBeInTheDocument()
   expect(screen.queryByText('More from This Franchise')).not.toBeInTheDocument()
+})
+
+test('clears a saved rating by rating the game 0', async () => {
+  renderDetails({ showUserRating: true, userRating: 4 })
+  fireEvent.click(screen.getByTestId('CancelIcon'))
+  await waitFor(() => expect(rate).toHaveBeenCalledWith({ rating: 0 }, game.id))
+})
+
+test.each([
+  ['a signed-out visitor', { showUserRating: false }],
+  ['an unreleased game', { showUserRating: true, game: { ...game, releaseDate: '2999-01-01' } }]
+])('does not offer rating for %s', (_, props) => {
+  renderDetails(props)
+  expect(screen.queryByText('Your rating')).not.toBeInTheDocument()
 })

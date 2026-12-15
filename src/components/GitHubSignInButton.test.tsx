@@ -1,44 +1,33 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 
 import GitHubSignInButton from './GitHubSignInButton'
-import { buildGitHubAuthUrl, githubAuthStateKey } from '../utils/githubAuth'
+import { githubAuthStateKey } from '../utils/githubAuth'
 
-describe('GitHubSignInButton', () => {
-  const originalLocation = window.location
-  const assignMock = vi.fn()
+afterEach(() => {
+  vi.unstubAllGlobals()
+  sessionStorage.clear()
+})
 
-  beforeEach(() => {
-    Object.defineProperty(window, 'location', {
-      configurable: true,
-      value: {
-        ...originalLocation,
-        assign: assignMock,
-        origin: 'http://localhost'
-      }
-    })
-    sessionStorage.clear()
-    vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000000')
-  })
+test('redirects to GitHub with a fresh state that the callback page can verify', () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { origin: 'http://localhost:3000', assign })
+  render(<GitHubSignInButton width={240} />)
 
-  afterEach(() => {
-    assignMock.mockReset()
-    sessionStorage.clear()
-    vi.restoreAllMocks()
-    Object.defineProperty(window, 'location', {
-      configurable: true,
-      value: originalLocation
-    })
-  })
-
-  test('stores a CSRF state and redirects to the GitHub oauth authorization url', () => {
-    render(<GitHubSignInButton width={240} />)
-
+  const states = [1, 2].map(() => {
     fireEvent.click(screen.getByRole('button', { name: /sign in with github/i }))
-
-    expect(sessionStorage.getItem(githubAuthStateKey)).toBe('00000000-0000-4000-8000-000000000000')
-    expect(assignMock).toHaveBeenCalledWith(
-      buildGitHubAuthUrl('test-client-id', 'http://localhost', '00000000-0000-4000-8000-000000000000')
-    )
+    const url = new URL(assign.mock.lastCall?.[0])
+    const state = url.searchParams.get('state')
+    expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: 'test-client-id',
+      scope: 'read:user user:email',
+      redirect_uri: 'http://localhost:3000/oauth/github/callback',
+      state: sessionStorage.getItem(githubAuthStateKey)
+    })
+    return state
   })
+
+  expect(states[0]).toBeTruthy()
+  expect(states[0]).not.toBe(states[1])
 })

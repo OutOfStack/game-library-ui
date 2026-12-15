@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { ReactNode } from 'react'
 import moment from 'moment'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -9,13 +9,17 @@ import { ISearchFieldProps } from '../components/Header'
 import { IGame, IGameDetails } from '../types/Game'
 import { createQueryClient } from '../utils/queryClient'
 import Landing from './Landing'
+// Preload the lazy chunks, so their load time isn't counted against the tests' async waits
+import '../components/AddGameModal'
+import '../components/GameDetails'
 
 let user = ''
 let role = ''
+let unverified = false
 vi.mock('../hooks/useAuth', () => ({ useAuth: () => ({
   hasRole: (roles: string[]) => roles.includes(role),
   isAuthenticated: !!user,
-  claims: { username: user },
+  claims: { username: user, vrf_required: unverified },
   requireAccessToken: async () => 'test-token'
 }) }))
 vi.mock('../components/Layout', () => ({
@@ -62,6 +66,7 @@ const uploadImages = vi.fn()
 const fetchRatings = vi.fn()
 const request = vi.fn((url: string, config: RequestInit) => {
   const { pathname, searchParams } = new URL(url)
+  if (pathname === '/api/genres/top') return Response.json([{ id: 1, name: 'Action' }])
   if (pathname === '/api/genres') return Response.json([{ id: 1, name: 'Action' }])
   if (pathname === '/api/platforms') return Response.json([{ id: 2, name: 'PC' }])
   if (pathname === '/api/games/images') return uploadImages()
@@ -78,7 +83,9 @@ const request = vi.fn((url: string, config: RequestInit) => {
 
 beforeEach(() => {
   user = role = ''
-  vi.clearAllMocks()
+  unverified = false
+  // also drops unused one-time responses, so a failing test can't break the ones after it
+  vi.resetAllMocks()
   vi.stubGlobal('fetch', request)
   fetchDetails.mockImplementation(() => Response.json(details))
   uploadImages.mockImplementation(() => Response.json({ files: [
@@ -87,7 +94,12 @@ beforeEach(() => {
   fetchRatings.mockImplementation(() => Response.json({}))
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+const CurrentUrl = () => <output>{useLocation().search}</output>
 
 const renderLanding = (path = '/') => {
   const client = createQueryClient()
@@ -95,6 +107,7 @@ const renderLanding = (path = '/') => {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Landing darkModeProps={{ darkMode: false, changeMode: vi.fn() }} />
+        <CurrentUrl />
       </MemoryRouter>
     </QueryClientProvider>
   )
@@ -106,13 +119,17 @@ const catalogRequests = () => request.mock.calls
   .filter(([url, config]) => url.includes('/games?') && config.method !== 'POST')
   .map(([url]) => new URL(url))
 
+const lastCatalogQuery = () => Object.fromEntries(catalogRequests().at(-1)!.searchParams)
+const currentUrl = () => Object.fromEntries(new URLSearchParams(screen.getByRole('status').textContent ?? ''))
+
 const openDetails = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /Catalog Game logo/ }))
   return screen.findByRole('dialog')
 }
 
 const openAddGame = async () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Add game' }))
+  // a closing dialog keeps the page inaccessible until its transition ends
+  fireEvent.click(await screen.findByRole('button', { name: 'Add game' }))
   return within(await screen.findByRole('dialog'))
 }
 
@@ -173,11 +190,12 @@ test('closing the dialog cancels a pending related game request', async () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
-test('caches catalog pages and skips out-of-range pages', async () => {
+test('caches catalog pages, keeps the old page while loading and skips out-of-range pages', async () => {
   renderLanding('/?page=3')
   await screen.findByText('Catalog Game')
   await waitFor(() => expect(catalogRequests()).toHaveLength(2))
   fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }))
+  expect(screen.getByText('Catalog Game')).toBeInTheDocument()
   await screen.findByText('Page Two')
   fireEvent.click(screen.getByRole('button', { name: 'Go to page 1' }))
   await screen.findByText('Catalog Game')
@@ -190,14 +208,12 @@ test('loads lookups on first open and keeps the Add game draft when reopened', a
   await screen.findByText('Catalog Game')
   const lookups = () => request.mock.calls.filter(([url]) => /\/(genres|platforms)$/.test(url))
   expect(lookups()).toHaveLength(0)
-  fireEvent.click(screen.getByRole('button', { name: 'Add game' }))
+  const dialog = await openAddGame()
   await waitFor(() => expect(lookups()).toHaveLength(2))
-  const dialog = within(await screen.findByRole('dialog'))
   fireEvent.change(dialog.getByLabelText(/Title/), { target: { value: 'Draft title' } })
   fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  fireEvent.click(screen.getByRole('button', { name: 'Add game' }))
-  expect(await screen.findByDisplayValue('Draft title')).toBeInTheDocument()
+  expect((await openAddGame()).getByLabelText(/Title/)).toHaveValue('Draft title')
   expect(lookups()).toHaveLength(2)
 })
 
@@ -252,14 +268,64 @@ test('shows a spinner while the next game loads in an open dialog', async () => 
   await waitFor(() => expect(spinners().at(-1)).toBeVisible())
 })
 
-test('searches only with the typed text once the debounce settles', async () => {
+test('searches from the first page with the text typed once the debounce settles', async () => {
   renderLanding('/?page=2')
   await screen.findByText('Page Two')
-  fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'zelda' } })
-  await waitFor(() => expect(catalogRequests().some(url => url.searchParams.get('name') === 'zelda')).toBe(true))
+  const type = (value: string) => fireEvent.change(screen.getByLabelText('Search'), { target: { value } })
+  const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
 
-  const firstPage = catalogRequests().filter(url => url.searchParams.get('page') === '1')
-  expect(firstPage.map(url => url.searchParams.get('name'))).toEqual(['zelda'])
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  type('zel')
+  wait(200)
+  type('zelda & co')
+  wait(200)
+  expect(catalogRequests()).toHaveLength(1)
+  wait(200)
+
+  expect(catalogRequests()).toHaveLength(2)
+  expect(lastCatalogQuery()).toMatchObject({ name: 'zelda & co', page: '1' })
+  expect(currentUrl()).toEqual({ search: 'zelda & co' })
+})
+
+test('restores sorting and filters from the url and keeps both in sync', async () => {
+  renderLanding('/?page=2&orderBy=name&genre=7&search=mario')
+  await screen.findByText('Page Two')
+  expect(lastCatalogQuery()).toMatchObject({ page: '2', orderBy: 'name', genre: '7', name: 'mario' })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Newest' }))
+  expect(lastCatalogQuery()).toMatchObject({ page: '1', orderBy: 'releaseDate', genre: '7' })
+  expect(currentUrl()).toEqual({ orderBy: 'releaseDate', genre: '7', search: 'mario' })
+
+  // the mobile pills and the sidebar both list the genre
+  const toggleGenre = () => fireEvent.click(screen.getAllByText('Action')[0])
+  await screen.findAllByText('Action')
+  toggleGenre()
+  expect(lastCatalogQuery()).toMatchObject({ orderBy: 'releaseDate', genre: '1' })
+  expect(currentUrl()).toEqual({ orderBy: 'releaseDate', genre: '1', search: 'mario' })
+
+  toggleGenre()
+  expect(lastCatalogQuery()).not.toHaveProperty('genre')
+  expect(currentUrl()).toEqual({ orderBy: 'releaseDate', search: 'mario' })
+})
+
+test('shows an error when the catalog cannot be loaded', async () => {
+  request.mockReturnValueOnce(Response.json({ error: 'catalog failed' }, { status: 500 }))
+  renderLanding()
+  expect(await screen.findByText('catalog failed')).toBeInTheDocument()
+})
+
+test('lets only verified publishers add games', async () => {
+  user = role = 'user'
+  const { refresh } = renderLanding()
+  await screen.findByText('Catalog Game')
+  expect(screen.queryByRole('button', { name: 'Add game' })).not.toBeInTheDocument()
+
+  user = role = 'publisher'
+  unverified = true
+  refresh()
+  fireEvent.click(screen.getByRole('button', { name: 'Add game' }))
+  expect(await screen.findByText(/verify your email address first/)).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 test('saving before the initial ratings arrive cancels the stale request and loads the saved rating', async () => {
