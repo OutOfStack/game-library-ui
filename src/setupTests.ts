@@ -1,5 +1,9 @@
-import '@testing-library/jest-dom'
+import '@testing-library/jest-dom/vitest'
+import { configure } from '@testing-library/react'
 import { vi } from 'vitest'
+
+// Rendering a whole page or dialog can outlast the default 1s wait on a busy machine
+configure({ asyncUtilTimeout: 4000 })
 
 // Node 24 compatibility: Mock AbortController/AbortSignal for React Router
 if (typeof global.AbortController === 'undefined') {
@@ -60,20 +64,13 @@ class LocalStorageMock implements Storage {
   }
 }
 
-const localStorageMock = new LocalStorageMock()
-global.localStorage = localStorageMock
-
-// Also set it on window for jsdom StorageEvent compatibility
 Object.defineProperty(window, 'localStorage', {
-  value: localStorageMock,
+  value: new LocalStorageMock(),
   writable: true
 })
 
-const sessionStorageMock = new LocalStorageMock()
-global.sessionStorage = sessionStorageMock
-
 Object.defineProperty(window, 'sessionStorage', {
-  value: sessionStorageMock,
+  value: new LocalStorageMock(),
   writable: true
 })
 

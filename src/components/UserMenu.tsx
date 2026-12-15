@@ -6,7 +6,7 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import VerifiedIcon from '@mui/icons-material/Verified'
 
 import Modal from './Modal'
-import useAuth from '../hooks/useAuth'
+import { useAuth } from '../hooks/useAuth'
 
 export interface IUserMenuProps {
   anchorEl: HTMLElement | null

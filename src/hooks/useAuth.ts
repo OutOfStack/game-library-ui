@@ -32,8 +32,9 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 
 let refreshPromise: Promise<IToken | null> | null = null
 let refreshContext: string | null | undefined
+let sessionRestoreAttempted = false
 
-const useAuth = () => {
+export const useAuth = () => {
   const endpoint = config.authSvc.domain
 
   const signUp = async (data: ISignUp): Promise<[number | IToken | null, string | IValidationResponse | null]> => {
@@ -219,11 +220,12 @@ const useAuth = () => {
     return refreshPromise
   }
 
-  // On initial mount, attempt a refresh if no token is persisted yet
+  // Once per page load, restore the session from the refresh cookie if no token is persisted
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.localStorage) {
+    if (sessionRestoreAttempted || typeof window === 'undefined' || !window.localStorage) {
       return
     }
+    sessionRestoreAttempted = true
     if (!getUserTokenStorage()) {
       queueRefresh(null)
     }
@@ -263,11 +265,19 @@ const useAuth = () => {
     return refreshed?.accessToken || ''
   }
 
+  // For calls that can't proceed signed out: the token, or an error to show
+  const requireAccessToken = async (): Promise<string> => {
+    const token = await getAccessToken()
+    if (!token) throw new Error(notAuthenticatedMsg)
+    return token
+  }
+
   return {
     isAuthenticated,
     claims,
     setUserTokenStorage,
     getAccessToken,
+    requireAccessToken,
     hasRole,
     logout,
     signUp,
@@ -280,5 +290,3 @@ const useAuth = () => {
     notAuthenticatedMsg
   }
 }
-
-export default useAuth

@@ -9,7 +9,7 @@ import { ISignUp } from '../types/Auth/SignUp'
 import { IToken } from '../types/Auth/Claims'
 import { IValidationResponse } from '../types/Validation'
 import { randomName } from '../utils/randomName'
-import useAuth from '../hooks/useAuth'
+import { useAuth } from '../hooks/useAuth'
 
 export interface ISignUpModalProps {
   isOpen: boolean

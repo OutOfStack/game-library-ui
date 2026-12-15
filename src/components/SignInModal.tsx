@@ -8,7 +8,7 @@ import GitHubSignInButton from './GitHubSignInButton'
 import { ISignIn } from '../types/Auth/SignIn'
 import { IToken } from '../types/Auth/Claims'
 import { IValidationResponse } from '../types/Validation'
-import useAuth from '../hooks/useAuth'
+import { useAuth } from '../hooks/useAuth'
 
 export interface ISignInModalProps {
   isOpen: boolean

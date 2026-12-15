@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import {
   Alert, AlertColor, AppBar, Avatar, Box, Button,
@@ -13,14 +13,16 @@ import SearchIcon from '@mui/icons-material/SearchRounded'
 import MenuIcon from '@mui/icons-material/Menu'
 
 import { Search, SearchIconWrapper, StyledInputBase } from './SearchField'
-import SignUpModal from '../components/SignUpModal'
-import SignInModal from '../components/SignInModal'
+import LoadingBackdrop from './LoadingBackdrop'
 import UserMenu from '../components/UserMenu'
-import EmailVerificationModal from '../components/EmailVerificationModal'
 import { IToken } from '../types/Auth/Claims'
 import { IValidationResponse } from '../types/Validation'
 import { stringAvatar } from '../utils/avatar'
-import useAuth from '../hooks/useAuth'
+import { useAuth } from '../hooks/useAuth'
+
+const SignUpModal = lazy(() => import('./SignUpModal'))
+const SignInModal = lazy(() => import('./SignInModal'))
+const EmailVerificationModal = lazy(() => import('./EmailVerificationModal'))
 
 export interface ISearchFieldProps {
   text: string,
@@ -48,6 +50,7 @@ const Header = (props: IHeaderProps) => {
   const matchesXs = useMediaQuery(theme.breakpoints.only('xs'))
 
   const { name, username, vrf_required } = claims
+  const avatar = stringAvatar(name || username || '')
 
   //#region notification
 
@@ -134,7 +137,7 @@ const Header = (props: IHeaderProps) => {
   }
 
   const handleResendVerification = async (): Promise<void> => {
-    const [, err] = await resendVerification()
+    const err = await resendVerification()
     if (err) {
       throw err
     }
@@ -197,7 +200,7 @@ const Header = (props: IHeaderProps) => {
             {isAuthenticated
               ? <>
                 <Tooltip title={name || username || ''}>
-                  <Avatar variant="square" sx={{ ml: 0.5 }} {...stringAvatar(name || username || '')} />
+                  <Avatar variant="square" {...avatar} sx={{ ...avatar.sx, ml: 0.5 }} />
                 </Tooltip>
                 {!matchesXs &&
                   <Typography variant="subtitle1" sx={{ ml: 0.5 }}>{username}</Typography>
@@ -239,31 +242,36 @@ const Header = (props: IHeaderProps) => {
                 }
               </>
             }
-
-            <SignUpModal
-              isOpen={registerDialogOpen}
-              onClose={() => setRegisterDialogOpen(false)}
-              onSuccess={handleSignUpSuccess}
-            />
-
-            <SignInModal
-              isOpen={loginDialogOpen}
-              onClose={() => setLoginDialogOpen(false)}
-              onSuccess={handleSignInSuccess}
-            />
-
-            <EmailVerificationModal
-              isOpen={verifyEmailDialogOpen}
-              closeDialog={() => {
-                setVerifyEmailDialogOpen(false)
-                setVerifyEmailDismissed(true)
-              }}
-              handleSubmit={handleVerifyEmail}
-              handleResend={handleResendVerification}
-            />
           </Box>
         </Toolbar>
       </AppBar>
+      <Suspense fallback={<LoadingBackdrop />}>
+        {registerDialogOpen && (
+          <SignUpModal
+            isOpen
+            onClose={() => setRegisterDialogOpen(false)}
+            onSuccess={handleSignUpSuccess}
+          />
+        )}
+        {loginDialogOpen && (
+          <SignInModal
+            isOpen
+            onClose={() => setLoginDialogOpen(false)}
+            onSuccess={handleSignInSuccess}
+          />
+        )}
+        {verifyEmailDialogOpen && (
+          <EmailVerificationModal
+            isOpen
+            closeDialog={() => {
+              setVerifyEmailDialogOpen(false)
+              setVerifyEmailDismissed(true)
+            }}
+            handleSubmit={handleVerifyEmail}
+            handleResend={handleResendVerification}
+          />
+        )}
+      </Suspense>
     </Box>
   )
 }

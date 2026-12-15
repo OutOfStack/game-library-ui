@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 const minSearchTextLength = 2
+const searchDebounceMs = 300
 const defaultOrderBy = "default"
 const pageParam = "page"
 const orderByParam = "orderBy"
@@ -30,7 +31,7 @@ interface INavigation {
   publisher: number
 }
 
-const useGamesNavigation = () => {
+export const useGamesNavigation = () => {
   let [searchParams, setSearchParams] = useSearchParams()
 
   const [navigation, setNavigation] = useState<INavigation>(() => {
@@ -65,6 +66,11 @@ const useGamesNavigation = () => {
     }
   })
 
+  // the field shows every keystroke; navigation (and so the fetch) gets the settled text
+  const [searchInput, setSearchInput] = useState(navigation.searchText)
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(searchTimer.current), [])
+
   const pagesCount = (count: number) => Math.ceil(count / navigation.pageSize)
 
   const handleSorting = (event: React.MouseEvent<HTMLElement>, orderBy: string | null) => {
@@ -88,20 +94,25 @@ const useGamesNavigation = () => {
 
   const handleSearchTextChange = (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => {
     const text = e.target.value
-    setNavigation(p => ({
-      ...p,
-      page: text.length >= minSearchTextLength ? defaultNavigation.page : p.page,
-      searchText: text
-    }))
-    setSearchParams(p => {
-      p.delete(pageParam)
-      if (text.length >= minSearchTextLength) {
-        p.set(searchTextParam, text)
-      } else {
-        p.delete(searchTextParam)
-      }
-      return p
-    })
+    setSearchInput(text)
+    clearTimeout(searchTimer.current)
+    // commit text and page reset together, so no fetch pairs the new page with the old text
+    searchTimer.current = setTimeout(() => {
+      setNavigation(p => ({
+        ...p,
+        page: text.length >= minSearchTextLength ? defaultNavigation.page : p.page,
+        searchText: text
+      }))
+      setSearchParams(p => {
+        p.delete(pageParam)
+        if (text.length >= minSearchTextLength) {
+          p.set(searchTextParam, text)
+        } else {
+          p.delete(searchTextParam)
+        }
+        return p
+      })
+    }, searchDebounceMs)
   }
 
   const handleCategoryChange = (type: "genre" | "publisher" | "developer", id: number) => {
@@ -150,6 +161,7 @@ const useGamesNavigation = () => {
 
   return {
     navigation,
+    searchInput,
     defaultNavigation,
     pagesCount,
     handleSorting,
@@ -159,5 +171,3 @@ const useGamesNavigation = () => {
     resetToFirstPage
   }
 }
-
-export default useGamesNavigation

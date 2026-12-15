@@ -155,10 +155,10 @@ const EmailVerificationModal = (props: IEmailVerificationModalProps) => {
   }
 
   return (
-    <Dialog open={isOpen} onClose={handleClose} disableEscapeKeyDown>
+    <Dialog open={isOpen} onClose={(_, reason) => { if (reason !== 'escapeKeyDown') handleClose() }}>
       <DialogTitle sx={{ textAlign: 'center' }}>Verify Your Email</DialogTitle>
       <DialogContent>
-        <Grid container direction="column" sx={{ alignItems: 'center' }}>
+        <Grid container sx={{ flexDirection: 'column', alignItems: 'center' }}>
           <Typography variant="body2" sx={{ mb: 3, textAlign: 'center', maxWidth: matchesMd ? '400px' : '280px' }}>
             Enter the 6-digit verification code sent to your email address
           </Typography>

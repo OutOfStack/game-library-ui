@@ -1,21 +1,15 @@
+import { useQuery } from '@tanstack/react-query'
 import config from '../api-clients/endpoints'
 import { getRequestConfig } from './request/requestConfig'
-import { baseRequest } from './request/baseRequest'
+import { queryRequest } from './request/baseRequest'
 import { IPlatform } from '../types/Platform'
 
-const usePlatforms = () => {
-  const endpoint = `${config.gamesSvc.domain}${config.gamesSvc.platforms}`
+const endpoint = `${config.gamesSvc.domain}${config.gamesSvc.platforms}`
 
-  const fetchPlatforms = async () => {
-    const url = endpoint
-    const response = await baseRequest<IPlatform[]>(url, getRequestConfig)
-    return response
-  }
-
-  return {
-    fetchPlatforms
-  }
-}
-
-export default usePlatforms
+export const usePlatforms = (enabled: boolean) => useQuery({
+  queryKey: ['platforms'],
+  queryFn: ({ signal }) => queryRequest<IPlatform[]>(endpoint, { ...getRequestConfig, signal }),
+  staleTime: Infinity,
+  enabled
+})
 

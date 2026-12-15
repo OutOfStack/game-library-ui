@@ -1,20 +1,20 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import {
   Autocomplete, AutocompleteChangeReason, AutocompleteChangeDetails, Grid, TextField, Typography, useMediaQuery, useTheme
 } from '@mui/material'
-import { MobileDatePicker, DesktopDatePicker } from '@mui/x-date-pickers'
+import { LocalizationProvider, MobileDatePicker, DesktopDatePicker } from '@mui/x-date-pickers'
+import { AdapterMoment as DateAdapter } from '@mui/x-date-pickers/AdapterMoment'
 import moment from 'moment'
 
 import Modal from './Modal'
-import Notification from './Notification'
 import ImageUploader from './ImageUploader'
-import { ICreateGame, IGameResponse, IUploadImagesResponse, IUploadedImage, isCoverImage, isScreenshotImage } from '../types/Game'
+import { ICreateGame, isCoverImage, isScreenshotImage } from '../types/Game'
 import { IPlatform } from '../types/Platform'
 import { IGenre } from '../types/Genre'
-import { IValidationResponse } from '../types/Validation'
-import useGames from '../hooks/useGames'
-import useGenres from '../hooks/useGenres'
-import usePlatforms from '../hooks/usePlatforms'
+import { useGames } from '../hooks/useGames'
+import { useGenres } from '../hooks/useGenres'
+import { usePlatforms } from '../hooks/usePlatforms'
 import { isTouchDevice } from '../utils/devices'
 import { IsValidUrl } from '../utils/validators'
 
@@ -25,53 +25,24 @@ const dateFormat="YYYY-MM-DD"
 
 interface IAddGameModal {
   handleAddGameDialogClose: () => void,
+  handleGameAdded: () => void,
   addGameDialogOpen: boolean
 }
 
 const AddGameModal = (props: IAddGameModal) => {
-  const { handleAddGameDialogClose, addGameDialogOpen } = props
+  const { handleAddGameDialogClose, handleGameAdded, addGameDialogOpen } = props
 
-  const { create: createGame, uploadGameImages } = useGames()
-  const { fetchGenres } = useGenres()
-  const { fetchPlatforms } = usePlatforms()
+  const { create: createGame, uploadGameImages, refreshGames } = useGames()
+  const genresQuery = useGenres(addGameDialogOpen)
+  const platformsQuery = usePlatforms(addGameDialogOpen)
+  const genres = genresQuery.data ?? []
+  const platforms = platformsQuery.data ?? []
   const theme = useTheme()
   const matchesMd = useMediaQuery(theme.breakpoints.up('md'))
+  const DatePicker = isTouchDevice() ? MobileDatePicker : DesktopDatePicker
 
-  const [genres, setGenres] = useState<IGenre[]>([])
-  const [platforms, setPlatforms] = useState<IPlatform[]>([])
   const [cover, setCover] = useState<File | null>(null)
   const [screenshots, setScreenshots] = useState<File[]>([])
-
-  const [isUploading, setIsUploading] = useState<boolean>(false)
-  const [alert, setAlert] = useState<string | IValidationResponse | null>(null)
-
-  // fetch genres
-  useEffect(() => {
-    const getGenres = async () => {
-      const [resp, err] = await fetchGenres()
-      if (err) {
-        setAlert(err)
-        return
-      }
-      const genres = resp as IGenre[]
-      setGenres(genres)
-    }
-    getGenres()
-  }, [])
-
-  // fetch platforms
-  useEffect(() => {
-    const getPlatforms = async () => {
-      const [resp, err] = await fetchPlatforms()
-      if (err) {
-        setAlert(err)
-        return
-      }
-      const platforms = resp as IPlatform[]
-      setPlatforms(platforms)
-    }
-    getPlatforms()
-  }, [])
 
   //#region add game
 
@@ -89,8 +60,6 @@ const AddGameModal = (props: IAddGameModal) => {
   }
 
   const [addGame, setAddGame] = useState<ICreateGame>({} as ICreateGame)
-  const [addGameDialogText, setAddGameDialogText] = useState("")
-  const [addGameErrorText, setAddGameErrorText] = useState("")
   const [addGameValidation, setAddGameValidation] = useState<IAddGameValidation>({
     name: "",
     developer: "",
@@ -184,91 +153,28 @@ const AddGameModal = (props: IAddGameModal) => {
     return valid
   }
 
-  const handleAddGame = async () => {
-    setAddGameErrorText("")
+  const creation = useMutation({
+    mutationFn: async () => {
+      const { files } = await uploadGameImages(cover!, screenshots)
+      if (!files?.length) throw new Error('An error occurred on image upload. Try again later')
 
-    // validate
-    if (!validateAddGameForm()) {
-      return
+      const game = await createGame({
+        ...addGame,
+        releaseDate: moment(addGame.releaseDate).format(dateFormat),
+        logoUrl: files.find(isCoverImage)?.fileUrl,
+        screenshots: files.filter(isScreenshotImage).map(image => image.fileUrl)
+      })
+      if (!game.id) throw new Error('An error occurred. Try again later')
+    },
+    onSuccess: () => {
+      void refreshGames('top')
+      // the parent unmounts the form, so images and autocompletes start empty next time
+      setTimeout(handleGameAdded, 300)
     }
+  })
 
-    // upload image
-    const images = await uploadImages(cover!, screenshots)
-    if (images.length === 0) {
-      // Error is already set in uploadImages
-      return
-    }
-
-    const logoUrl = images.filter(i => isCoverImage(i))[0]?.fileUrl
-    const screenshotsUrls = images.filter(i => isScreenshotImage(i)).map(i => i.fileUrl)
-
-    // create game
-    const newGame: ICreateGame = {
-      ...addGame,
-      releaseDate: moment(addGame.releaseDate).format(dateFormat),
-      logoUrl,
-      screenshots: screenshotsUrls,
-    }
-
-    const [resp, err] = await createGame(newGame)
-    if (err) {
-      if (typeof err === 'string') {
-        setAddGameErrorText(err)
-        return
-      }
-      const error = err as IValidationResponse
-      setAddGameErrorText(error.fields?.map(f => `${f.field}: ${f.error}`).join("; ") || error.error)
-      return
-    }
-    const game = resp as IGameResponse
-    if (game.id) {
-      setAddGameDialogText("Game has been successfully added")
-      setAddGame({} as ICreateGame)
-      setTimeout(() => {
-        handleAddGameDialogClose()
-        setAddGameDialogText("")
-      }, 300)
-    } else {
-      setAddGameErrorText("An error occurred. Try again later")
-    }
-  }
-
-  const uploadImages = async (cover: File, screenshots: File[]): Promise<IUploadedImage[]> => {
-    if (!cover || screenshots.length === 0) {
-      setAddGameErrorText("Cover and at least one screenshot are required")
-      return []
-    }
-
-    try {
-      setIsUploading(true)
-      setAddGameErrorText("")
-
-      const [resp, err] = await uploadGameImages(cover, screenshots)
-      if (err) {
-        if (typeof err === 'string') {
-          setAddGameErrorText(err)
-          return []
-        }
-        const error = err as IValidationResponse
-        setAddGameErrorText(error.fields?.map(f => `${f.field}: ${f.error}`).join("; ") || error.error)
-        return []
-      }
-
-      const images = resp as IUploadImagesResponse
-
-      if (images!.files!.length === 0) {
-        setAddGameErrorText("An error occured on image upload. Try again later")
-        return []
-      }
-
-      return images.files
-    } catch (error) {
-      console.error("Image upload error:", error)
-      setAddGameErrorText(`Upload failed: ${error instanceof Error ? error.message : "Unknown error"}`)
-      return []
-    } finally {
-      setIsUploading(false)
-    }
+  const handleAddGame = () => {
+    if (validateAddGameForm()) creation.mutate()
   }
 
   //#endregion
@@ -294,21 +200,20 @@ const AddGameModal = (props: IAddGameModal) => {
   //#endregion
 
   return (
-  <>
-    <Notification 
-      message={alert} 
-      resetMessage={() => setAlert(null)}
-    />
     <Modal
       fullScreen
       matchesMd={matchesMd}
       isOpen={addGameDialogOpen}
-      closeDialog={handleAddGameDialogClose}
+      closeDialog={() => {
+        // a failed attempt shouldn't greet the next open; a pending one keeps running
+        if (creation.isError) creation.reset()
+        handleAddGameDialogClose()
+      }}
       title='Add new game'
-      dialogText={addGameDialogText}
-      dialogErrorText={addGameErrorText}
-      submitActionName={isUploading ? 'Uploading...' : 'Add game'}
-      submitDisabled={isUploading}
+      dialogText={creation.isSuccess ? 'Game has been successfully added' : ''}
+      dialogErrorText={creation.error?.message ?? genresQuery.error?.message ?? platformsQuery.error?.message ?? ''}
+      submitActionName={creation.isPending ? 'Uploading...' : 'Add game'}
+      submitDisabled={creation.isPending}
       handleSubmit={handleAddGame}
     >
       <>
@@ -337,8 +242,8 @@ const AddGameModal = (props: IAddGameModal) => {
           />
         </Grid>
         <Grid sx={{ width: matchesMd ? fieldWidthLarge : '100%' }}>
-          {isTouchDevice()
-            ? <MobileDatePicker
+          <LocalizationProvider dateAdapter={DateAdapter}>
+            <DatePicker
               label="Release date"
               format={dateFormat}
               value={addGame?.releaseDate ? moment(addGame.releaseDate) : null}
@@ -346,35 +251,17 @@ const AddGameModal = (props: IAddGameModal) => {
                 setAddGameValidation(v => ({ ...v, releaseDate: "" }))
                 setAddGame(g => ({ ...g, releaseDate: d?.format(dateFormat) || "" }))
               }}
-              slotProps={{ 
-                textField: { 
-                  fullWidth: true, 
+              slotProps={{
+                textField: {
+                  fullWidth: true,
                   margin: "normal",
-                  required: true, 
+                  required: true,
                   error: !!addGameValidation.releaseDate,
                   helperText: addGameValidation.releaseDate
-                } 
+                }
               }}
             />
-            : <DesktopDatePicker
-              label="Release date"
-              format={dateFormat}
-              value={addGame?.releaseDate ? moment(addGame.releaseDate) : null}
-              onChange={(d: moment.Moment | null) => {
-                setAddGameValidation(v => ({ ...v, releaseDate: "" }))
-                setAddGame(g => ({ ...g, releaseDate: d?.format(dateFormat) || "" }))
-              }}
-              slotProps={{ 
-                textField: { 
-                  fullWidth: true, 
-                  margin: "normal",
-                  required: true, 
-                  error: !!addGameValidation.releaseDate,
-                  helperText: addGameValidation.releaseDate
-                } 
-              }}
-            />
-          }
+          </LocalizationProvider>
         </Grid>
         <Grid sx={{ width: matchesMd ? fieldWidthLarge : '100%' }}>
           <TextField
@@ -488,7 +375,6 @@ const AddGameModal = (props: IAddGameModal) => {
         </Grid>
       </>
     </Modal>
-  </>
   )
 }
 

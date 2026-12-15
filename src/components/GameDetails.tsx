@@ -1,6 +1,7 @@
 import React, { Fragment, useEffect, useState } from 'react'
-import { Alert, AlertColor, Box, Chip, Container, Dialog, DialogContent, Grid, IconButton, Link, Rating, Skeleton, Snackbar, 
-  SnackbarCloseReason, Stack, Typography, useMediaQuery } from '@mui/material'
+import { useMutation } from '@tanstack/react-query'
+import { Box, Card, CardActionArea, CardContent, Chip, Container, Dialog, DialogContent, Grid, IconButton, Link, Rating, Skeleton,
+  Stack, Typography, useMediaQuery } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import RateIcon from '@mui/icons-material/StarBorderRounded'
 import CloseIcon from '@mui/icons-material/CloseRounded'
@@ -14,20 +15,21 @@ import LiveTvIcon from '@mui/icons-material/LiveTvRounded'
 import FacebookIcon from '@mui/icons-material/Facebook'
 import moment from 'moment'
 
-import useGames from '../hooks/useGames'
+import { useGames } from '../hooks/useGames'
 import { To1Precision, ToHostname } from '../utils/format'
-import { IGame } from '../types/Game'
-import { IValidationResponse } from '../types/Validation'
+import { IGameDetails, IGameSummary } from '../types/Game'
 import { ICompany } from '../types/Company'
 import { IGenre } from '../types/Genre'
 import { IPlatform } from '../types/Platform'
 import Carousel from './Carousel'
+import Notification from './Notification'
 
 
 interface IGameDetailsProps {
   open: boolean,
   handleClose: () => void,
-  game: IGame | null,
+  game: IGameDetails | null,
+  handleSelectGame: (game: IGameSummary) => void,
   userRating?: number,
   showUserRating?: boolean,
   darkMode?: boolean
@@ -40,8 +42,62 @@ const maxLogoHeightMd = 571
 const maxLogoHeightSm = 471
 const maxLogoHeightXs = 271
 
+const trailerEmbedURL = (url: string) => {
+  try {
+    const id = new URL(url).searchParams.get('v')
+    return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : ''
+  } catch {
+    return ''
+  }
+}
+
+interface IRelatedGamesRowProps {
+  title: string
+  games: IGameSummary[]
+  handleSelectGame: (game: IGameSummary) => void
+}
+
+const RelatedGamesRow = ({ title, games, handleSelectGame }: IRelatedGamesRowProps) => {
+  if (games.length === 0) return null
+
+  return (
+    <Grid size={{ xs: 12 }}>
+      <Typography variant="h6" color="primary" sx={{ mb: 1 }}>{title}</Typography>
+      <Box sx={{
+        display: 'grid',
+        gridAutoFlow: 'column',
+        gridAutoColumns: { xs: '42%', sm: '28%', md: 'calc((100% - 40px) / 6)' },
+        gap: 1,
+        overflowX: 'auto',
+        pb: 1
+      }}>
+        {games.map(related => (
+          <Card key={related.id} variant="outlined">
+            <CardActionArea aria-label={`Open ${related.name}`} onClick={() => handleSelectGame(related)}>
+              <Box
+                component="img"
+                src={related.logoUrl}
+                alt={`${related.name} logo`}
+                loading="lazy"
+                sx={{ width: '100%', aspectRatio: '3 / 4', objectFit: 'cover', display: 'block', bgcolor: 'action.hover' }}
+              />
+              <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
+                <Typography variant="subtitle2" noWrap>{related.name}</Typography>
+                <Stack direction="row" sx={{ justifyContent: 'space-between', color: 'text.secondary', mt: 0.5 }}>
+                  <Typography variant="caption">{related.rating > 0 ? To1Precision(related.rating) : ''}</Typography>
+                  <Typography variant="caption">{related.releaseDate?.split('-')[0]}</Typography>
+                </Stack>
+              </CardContent>
+            </CardActionArea>
+          </Card>
+        ))}
+      </Box>
+    </Grid>
+  )
+}
+
 const GameDetails = (props: IGameDetailsProps) => {
-  const { open, handleClose, game, userRating, showUserRating } = props
+  const { open, handleClose, game, handleSelectGame, userRating, showUserRating } = props
 
   const theme = useTheme()
   const fullscreen = useMediaQuery(theme.breakpoints.down('md'))
@@ -49,29 +105,15 @@ const GameDetails = (props: IGameDetailsProps) => {
   const matchesXs = useMediaQuery(theme.breakpoints.only('xs'))
   const matchesSm = useMediaQuery(theme.breakpoints.only('sm'))
 
-  const { rate } = useGames()
+  const { rate, refreshGames } = useGames()
 
-  const [newUserRating, setNewUserRating] = useState<number | null>(userRating || null)
+  const rating = useMutation({
+    mutationFn: ({ id, value }: { id: number, value: number }) => rate({ rating: value }, id),
+    onSuccess: () => refreshGames('ratings')
+  })
 
   const mediaQueryToSize = (): "small" | "medium" | "large" => {
     return matchesXs ? "small" : matchesSm ? "medium" : "large"
-  }
-
-  const handleRateGame = async (rating: number | null) => {
-    if (rating == null || !game) {
-      return
-    }
-    const [, err] = await rate({ rating: rating }, game.id)
-    if (err) {
-      if (typeof err === 'string') {
-        showNotification(err, "error")
-      } else {
-        const error = err as IValidationResponse
-        showNotification(error.fields?.map(f => `${f.field}: ${f.error}`).join("; ") || error.error, "error")
-      }
-      return
-    }
-    setNewUserRating(rating)
   }
 
   const [logoLoaded, setLogoLoaded] = useState<boolean>(false)
@@ -83,32 +125,6 @@ const GameDetails = (props: IGameDetailsProps) => {
       width: matchesXs ? maxScreenshotWidth * 0.45 : matchesSm ? maxScreenshotWidth * 0.7 : maxScreenshotWidth
     })
   }, [matchesXs, matchesSm, matchesMd])
-
-  //#region notification
-
-  const defaultAlert = {
-    open: false,
-    message: "",
-    severity: "success" as AlertColor
-  }
-  const [alert, setAlert] = useState(defaultAlert)
-
-  const handleCloseAlert = (event?: Event | React.SyntheticEvent<any, Event>, reason?: SnackbarCloseReason) => {
-    if (reason === 'clickaway') {
-      return
-    }
-    setAlert(a => ({...defaultAlert, severity: a.severity}))
-  }
-
-  const showNotification = (message: string, severity: AlertColor = "success") => {
-    setAlert({
-      message: message,
-      severity: severity,
-      open: true
-    })
-  }
-
-  //#endregion
 
   const gridRowSx = {
     paddingTop: matchesXs ? '1px' : theme.spacing(1),
@@ -124,29 +140,21 @@ const GameDetails = (props: IGameDetailsProps) => {
   const handleCloseDialog = () => {
     handleClose()
     setLogoLoaded(false)
-    setNewUserRating(null)
+    rating.reset()
   }
 
   if (!game) {
     return <Fragment />
   }
 
-  const yourRating = newUserRating !== null 
-    ? newUserRating
-    : (userRating || null)
+  const trailerURL = trailerEmbedURL(game.trailers[0])
   
   return (
     <Fragment>
-      <Snackbar 
-        anchorOrigin={{ vertical: 'top', horizontal: 'right'}} 
-        open={alert.open}
-        autoHideDuration={5000}
-        onClose={handleCloseAlert}
-      >
-        <Alert onClose={handleCloseAlert} severity={alert.severity} sx={{ width: '100%' }} >
-          {alert.message}
-        </Alert>
-      </Snackbar>
+      <Notification
+        message={rating.variables?.id === game.id ? rating.error?.message : undefined}
+        resetMessage={rating.reset}
+      />
       <Dialog
         fullWidth={true}
         maxWidth={maxWidth}
@@ -181,7 +189,7 @@ const GameDetails = (props: IGameDetailsProps) => {
               </Grid>
 
               {/* Close button, release date, publishers, developers, genres, platforms, rating */}
-              <Grid container size={{ xs: 6, sm: 6, md: 7.5 }} direction="column" spacing={matchesXs ? 1 : 2}>
+              <Grid container size={{ xs: 6, sm: 6, md: 7.5 }} spacing={matchesXs ? 1 : 2} sx={{ flexDirection: "column" }}>
                 <Grid sx={{textAlign: 'right', pt: matchesXs ? 0 : theme.spacing(1), pb: 0}}>
                   <IconButton
                     sx={{padding: 0}}
@@ -232,6 +240,14 @@ const GameDetails = (props: IGameDetailsProps) => {
                     <Typography key={p.name} variant={matchesXs ? "caption" : "subtitle2"} color="secondary" sx={{ ...chipSx, display: "inline-block" }}>{p.abbreviation}</Typography>
                   ))}
                 </Grid>
+                {game.gameModes.length > 0 &&
+                  <Grid size={{ xs: 12 }} sx={gridRowSx}>
+                    <Typography variant={matchesXs ? "caption" : "subtitle1"} color="primary" sx={chipSx}>Game Modes</Typography>
+                    <Stack direction="row" sx={{ display: 'inline-flex', flexWrap: 'wrap', gap: 0.75 }}>
+                      {game.gameModes.map(mode => <Chip key={mode.id} label={mode.name} size="small" variant="outlined" />)}
+                    </Stack>
+                  </Grid>
+                }
                 {showUserRating && game.releaseDate && moment(game.releaseDate) <= moment() &&
                   <Grid size={{ xs: 12 }} sx={gridRowSx}>
                     <Stack direction="row" sx={{ alignItems: "center" }}>
@@ -239,23 +255,46 @@ const GameDetails = (props: IGameDetailsProps) => {
                       <Chip
                         label={
                           <Rating
-                            value={yourRating}
+                            value={userRating || null}
+                            disabled={rating.isPending}
                             max={5}
-                            defaultValue={0}
                             size={mediaQueryToSize()}
                             icon={<RateIcon fontSize={mediaQueryToSize()} sx={{ color: 'primary.main' }} />}
                             emptyIcon={<RateIcon fontSize={mediaQueryToSize()} />}
-                            onChange={(_, newValue) => handleRateGame(newValue)}
+                            onChange={(_, value) => { if (value !== null) rating.mutate({ id: game.id, value }) }}
                           />
                         }
                         variant="outlined"
-                        onDelete={yourRating? () => {handleRateGame(0)} : undefined }
+                        onDelete={userRating && !rating.isPending ? () => rating.mutate({ id: game.id, value: 0 }) : undefined}
                         size={matchesXs || matchesSm ? "small" : "medium"}
                       />
                     </Stack>
                   </Grid>
                 }
               </Grid>
+
+              {/* Trailers */}
+              {trailerURL && (
+                <Grid size={{ xs: 12 }}>
+                  <Typography variant={matchesXs ? 'body1' : 'h6'} color="primary" sx={{ mb: 1 }}>Trailer</Typography>
+                  <Box sx={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', overflow: 'hidden', borderRadius: 1.5, bgcolor: 'black' }}>
+                    <Box
+                      component="iframe"
+                      title="Game trailer"
+                      src={trailerURL}
+                      loading="lazy"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
+                    />
+                  </Box>
+                  {game.trailers[1] && (
+                    <Link href={game.trailers[1]} target="_blank" rel="noopener" sx={{ display: 'inline-block', mt: 1 }}>
+                      Watch another trailer
+                    </Link>
+                  )}
+                </Grid>
+              )}
 
               {/* Summary */} 
               <Grid size={{ xs: 12 }}>
@@ -342,6 +381,9 @@ const GameDetails = (props: IGameDetailsProps) => {
                   </Box>
                 </Grid>
               )}
+
+              <RelatedGamesRow title="Similar Games" games={game.similarGames} handleSelectGame={handleSelectGame} />
+              <RelatedGamesRow title="More from This Franchise" games={game.franchiseGames} handleSelectGame={handleSelectGame} />
             </Grid>
           </DialogContent>
         </Container>

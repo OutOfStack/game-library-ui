@@ -1,83 +1,103 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-- Source: `src/` (React + TypeScript). Components in `src/components/`, hooks in `src/hooks/`, utilities in `src/utils/`, types in `src/types/`, views in `src/views/`.
+```
+src/
+├── api-clients/       # API endpoint configuration
+├── components/        # Reusable UI components
+├── hooks/             # Custom React hooks
+│   └── request/       # HTTP request utilities
+├── types/             # TypeScript type definitions
+├── utils/             # Utility functions
+└── views/             # Page components
+```
 - Entry points: `index.html`, `src/index.tsx`, `src/App.tsx`.
 - Assets/static: `public/` (favicons, HTML policies). Build output: `build/`.
-- Tests live beside code: e.g., `src/App.test.tsx`. Test setup: `src/setupTests.ts`.
+- Tests live beside code (e.g. `src/App.test.tsx`). Test setup: `src/setupTests.ts`.
 - Deployment manifests: `.k8s/` (Kubernetes YAML). Nginx config: `nginx.conf`.
 
 ## Build, Test, and Development Commands
-- `bun run dev`: Start Vite dev server (runs on port 3000).
+- `bun run dev`: Start the Vite dev server (port 3000).
 - `bun run build`: Production build to `build/`.
 - `bun run preview`: Serve the production build locally.
-- `bun run test`: Run Vitest test suite.
-- Make targets: `make run` (generate env + dev), `make build`, `make test`, `make update`, `make updateall`.
-- Env injection: `./env.sh` reads `.env` and generates `env-config.js` used at runtime.
+- `bun run test`: Run the Vitest suite.
+- `bunx tsc --noEmit`: Type-check (Vite and Vitest strip types without checking them; CI runs this).
+- `./env.sh`: Generate runtime `env-config.js` from `.env`.
+- Make targets: `make run` (`./env.sh` then `bun run dev`), `make build`, `make test`, `make update`, `make updateall`.
 
 ### Setup Steps
-1. Run `./env.sh` before starting development server to generate `env-config.js` from `.env` file
-2. Configure `.env` file with backend service URLs and credentials
+1. Configure `.env` with backend service URLs and credentials:
+   - `GAMES_URL`: games service (default `http://localhost:8000`)
+   - `AUTH_URL`: auth service (default `http://localhost:8001`)
+   - `GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_ID`: OAuth client IDs
+   - `EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS`: optional resend cooldown
+2. Run `./env.sh` before starting the dev server to generate `env-config.js`.
 
-## Coding Style & Naming Conventions
-- Language: TypeScript (strict mode). Runtime: Bun. Framework: React 19 + MUI.
-- Files: components as `PascalCase.tsx`; hooks `useSomething.ts`; utils `camelCase.ts`; types `PascalCase.ts` under `src/types/`.
-- Formatting: 2‑space indentation, single quotes, functional components + hooks.
-- Linting: ESLint configured via `.eslintrc.json` (React recommended). Use your editor’s ESLint integration.
-- NEVER change existing code styling like importing every component on individual line or adding ';' at the end of line.
-
-## Testing Guidelines
-- Framework: Vitest + React Testing Library (`@testing-library/react`, `@testing-library/jest-dom`).
-- Naming: `*.test.tsx|ts` colocated with source.
-- JSDOM is configured in `src/setupTests.ts` (matchMedia, TextEncoder/Decoder, `window._env_`).
-- Run tests: `bun run test`. Aim to cover hooks, components, and utils with focused unit tests.
-- Test configuration: `vite.config.ts` with jsdom environment.
-- Global test utilities setup: `src/setupTests.ts`.
+### Dependency Management
+- Package manager: Bun (`bun.lock`). Install with `bun install` (`--frozen-lockfile` in CI).
+- Update within semver ranges: `bun update`.
+- Update to latest minor versions: `bunx npm-check-updates -u --target minor && bun install`.
+- Update including majors: `bun update --latest` (may introduce breaking changes).
 
 ## Architecture & Key Patterns
 
+### Tech Stack
+- Bun, React 19, TypeScript 7 (strict), Vite 8.
+- MUI 9 with custom theming, React Router 8.
+- TanStack Query for server state; Vitest + Testing Library for tests.
+
 ### API Communication
-- **Base Request**: All API calls go through `src/hooks/request/baseRequest.ts` (handles error responses and validation).
-- **Endpoints**: API URLs configured in `src/api-clients/endpoints.ts` using runtime environment variables.
-- **Custom Hooks**: Service-specific hooks (`useGames`, `useAuth`, `useGenres`, etc.) encapsulate API interactions.
+- **Base request**: API calls go through `src/hooks/request/baseRequest.ts`. `queryRequest` throws on error responses for use in queries and mutations; `baseRequest` returns `[data, error]` tuples for older callers.
+- **Endpoints**: URLs are configured in `src/api-clients/endpoints.ts` from runtime environment variables.
+- **Hooks**: service hooks (`useGames`, `useAuth`, `useTopGenres`, `useUserRatings`, ...) wrap the API. Reads use `useQuery`, writes use `useMutation`; the shared client comes from `createQueryClient()` in `src/utils/queryClient.ts`.
 
 ### Authentication
-- JWT-based authentication with localStorage persistence.
-- Token validation with expiration checking.
-- Role-based access control (admin/user roles).
-- Auth state managed through `useAuth` hook.
+- JWT access token persisted in localStorage, refreshed via an httpOnly refresh-token cookie.
+- Token validation with expiration checking; the session is restored from the cookie once per page load.
+- Role-based access control (`user`, `publisher` roles).
+- Auth state is managed through the `useAuth` hook.
 
 ### Environment Configuration
-- Runtime environment configuration via `env-config.js` generated by `./env.sh`.
-- Environment variables accessed through `(window as any)._env_` global object.
-- Supports both development and production deployments.
+- Runtime configuration via `env-config.js` generated by `./env.sh`.
+- Variables are read from the `window._env_` global object at runtime, in development and production.
 
 ### Theme System
-- Material-UI theming with dark/light mode support.
-- Theme persistence in localStorage.
-- Custom color palette using Material-UI color system.
-- Responsive design with `useMediaQuery`.
+- MUI theming with dark/light mode, persisted in localStorage.
+- Custom palette built on the MUI color system; responsive layout with `useMediaQuery`.
 
 ### Component Organization
-- **Layout**: Main layout wrapper with header and content area.
-- **GameCard**: Individual game display component.
-- **GameDetails**: Detailed game view with modal functionality.
-- **Header**: Navigation with search and authentication.
-- **Modal**: Reusable modal component for various use cases.
+- **Layout**: main wrapper with header and content area.
+- **GameCard**: a game in the catalog grid.
+- **GameDetails**: detailed game view in a dialog.
+- **Header**: navigation with search and authentication.
+- **Modal**: reusable dialog for forms.
 
-### State Management Approach
-- No external state management library (Redux, Zustand, etc.).
-- State managed through React hooks and prop drilling.
-- Authentication state centralized in `useAuth` hook.
-- Service data managed through custom hooks with internal state.
+### State Management
+- No global state library (Redux, Zustand, etc.).
+- Server data lives in the TanStack Query cache; UI state in React hooks and props.
+- Authentication state is centralized in `useAuth`.
 
-## Security & Configuration Tips
-- Do not commit real secrets. Use `.env` locally; generate `env-config.js` via `./env.sh` or `make run`.
-- Expected keys: `GAMES_URL`, `AUTH_URL`, `GOOGLE_CLIENT_ID` (consumed from `window._env_`).
-- Variables accessed at runtime through `window._env_` global object.
+## Coding Style & Naming Conventions
+- Files: components `PascalCase.tsx` (e.g. `GameCard.tsx`); hooks `useSomething.ts`; utils `camelCase.ts`; types `PascalCase.ts` under `src/types/`.
+- Formatting: 2-space indentation, single quotes.
+- Components: functional components + hooks (no class components).
+- Linting: ESLint via `.eslintrc.json` (React recommended rules).
+- NEVER change existing code styling like importing every component on individual line or adding ';' at the end of line.
+
+## Testing Guidelines
+- Vitest with the jsdom environment, configured in `vite.config.ts`; React Testing Library and `@testing-library/jest-dom`.
+- Test files: `*.test.tsx|ts` colocated with source.
+- `src/setupTests.ts` sets up matchMedia, TextEncoder/Decoder, storage and `window._env_` polyfills.
+- Cover hooks, components and utils with focused tests.
+
+## Commit & Pull Request Guidelines
+- Use Conventional Commit prefixes, as in recent history: `feat:`, `fix:`, `ci:`, `docs:`.
+- Never add a `Co-Authored-By` trailer or any other AI attribution to commit messages or PR descriptions.
+
+## Security & Configuration
+- Never commit real secrets. Use `.env` locally (gitignored); generate `env-config.js` via `./env.sh` or `make run`.
 
 ## Deployment
-- Docker multi-stage build using Bun for building and Nginx for serving static files.
-- Kubernetes deployment configurations in `.k8s/` directory.
-- GitHub Actions CI/CD pipeline for automated testing and deployment.
-- Environment variables injected at runtime via `env-config.js`.
+- Docker multi-stage build: Bun builds, Nginx serves the static files.
+- GitHub Actions tests every push; on `main` it pushes the image to `ghcr.io/outofstack/game-library-ui` and deploys to Kubernetes from `.k8s/`.
+- Environment variables are injected at runtime via `env-config.js`.

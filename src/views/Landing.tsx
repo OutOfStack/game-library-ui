@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react'
+import React, { lazy, Suspense, useState, useEffect } from 'react'
+import { keepPreviousData, skipToken, useQuery } from '@tanstack/react-query'
 import {
-  Backdrop, Box, Button, CircularProgress, Grid, Pagination, Stack, Typography, ToggleButton,
-  ToggleButtonGroup, useMediaQuery, useTheme, ListItem, List, ListItemText, ListItemButton, Divider, alpha
+  Box, Button, Grid, Pagination, Stack, Typography, ToggleButton, ToggleButtonGroup, useMediaQuery, useTheme, ListItem,
+  List, ListItemText, ListItemButton, Divider, alpha
 } from '@mui/material'
-import { AdapterMoment as DateAdapter } from '@mui/x-date-pickers/AdapterMoment'
-import { LocalizationProvider } from '@mui/x-date-pickers'
 import AbcIcon from '@mui/icons-material/AbcRounded'
 import WhatshotIcon from '@mui/icons-material/WhatshotRounded'
 import DateRangeIcon from '@mui/icons-material/DateRangeRounded'
@@ -12,24 +11,21 @@ import StarIcon from '@mui/icons-material/StarHalfRounded'
 
 import Layout from '../components/Layout'
 import GameCard from '../components/GameCard'
-import GameDetails from '../components/GameDetails'
-import AddGameModal from '../components/AddGameModal'
+import LoadingBackdrop from '../components/LoadingBackdrop'
 import Notification from '../components/Notification'
 import { IDarkModeProps, ISearchFieldProps } from '../components/Header'
-import { IGame, IGames, IGamesFilter } from '../types/Game'
-import { IGenre } from '../types/Genre'
-import { ICompany } from '../types/Company'
-import { IValidationResponse } from '../types/Validation'
-import { IGetUserRatingsResponse } from '../types/Rating'
+import { IGame, IGameDetails, IGameSummary, IGamesFilter } from '../types/Game'
 import { roles } from '../types/Auth/User'
-import useGames from '../hooks/useGames'
-import useGenres from '../hooks/useGenres'
-import useCompanies from '../hooks/useCompanies'
-import useUser from '../hooks/useUser'
-import useAuth from '../hooks/useAuth'
-import useGamesNavigation from '../hooks/useGamesNavigation'
+import { useGames } from '../hooks/useGames'
+import { useTopGenres } from '../hooks/useGenres'
+import { useTopCompanies } from '../hooks/useCompanies'
+import { useUserRatings } from '../hooks/useUser'
+import { useAuth } from '../hooks/useAuth'
+import { useGamesNavigation } from '../hooks/useGamesNavigation'
 import Footer from '../components/Footer'
 
+const GameDetails = lazy(() => import('../components/GameDetails'))
+const AddGameModal = lazy(() => import('../components/AddGameModal'))
 
 const topCategoriesLimit = 8
 
@@ -77,7 +73,7 @@ const FacetGroup = ({ title, items, selected, onSelect, type }: IFacetGroupProps
               >
                 <ListItemText
                   primary={item.name}
-                  slotProps={{ primary: { fontSize: 13, fontWeight: isSel ? 500 : 400 } }}
+                  slotProps={{ primary: { sx: { fontSize: 13, fontWeight: isSel ? 500 : 400 } } }}
                   sx={{ m: 0 }}
                 />
               </ListItemButton>
@@ -136,15 +132,13 @@ interface ILandingProps {
 const Landing = (props: ILandingProps) => {
   const { darkModeProps } = props
 
-  const { fetchPage: fetchGames } = useGames()
-  const { fetchRatings } = useUser()
-  const { fetchTopGenres } = useGenres()
-  const { fetchTopCompanies } = useCompanies()
+  const { fetchPage: fetchGames, fetchById: fetchGameById } = useGames()
   const { hasRole, isAuthenticated, claims } = useAuth()
   const vrfRequired = claims.vrf_required || false
 
   const {
     navigation,
+    searchInput,
     defaultNavigation,
     pagesCount,
     handleSorting,
@@ -158,39 +152,42 @@ const Landing = (props: ILandingProps) => {
   const matchesXs = useMediaQuery(theme.breakpoints.only('xs'))
   const matchesMd = useMediaQuery(theme.breakpoints.up('md'))
 
-  const [data, setData] = useState<IGame[]>([])
-  const [count, setCount] = useState<number>(0)
-  const [userRatings, setUserRatings] = useState<IGetUserRatingsResponse>({})
-  const [topGenres, setTopGenres] = useState<IGenre[]>([])
-  const [topDevelopers, setTopDevelopers] = useState<ICompany[]>([])
-  const [topPublishers, setTopPublishers] = useState<ICompany[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-
-  const [alert, setAlert] = useState<string | IValidationResponse | null>(null)
+  const [alert, setAlert] = useState<string | null>(null)
 
   const mediaQueryToSize = (): 'small' | 'medium' => matchesXs ? 'small' : 'medium'
 
   //#region game details modal
-  const [selectedGame, setSelectedGame] = useState<IGame | null>(null)
-  const [gameDetailsOpen, setGameDetailsOpen] = useState<boolean>(false)
+  const [selectedGame, setSelectedGame] = useState<IGameDetails | null>(null)
+  const [requestedId, setRequestedId] = useState<number>()
+  const details = useQuery({
+    queryKey: ['game', requestedId],
+    queryFn: requestedId === undefined ? skipToken : ({ signal }) => fetchGameById(requestedId, signal)
+  })
+
+  // Keep the current dialog visible until the next game loads successfully.
+  useEffect(() => {
+    if (details.data) setSelectedGame(details.data)
+    if (details.error) {
+      setAlert(details.error.message)
+      if (!details.data) setRequestedId(selectedGame?.id)
+    }
+  }, [details.data, details.error])
 
   const handleCloseGameDetails = () => {
-    setGameDetailsOpen(false)
+    setRequestedId(undefined)
     setSelectedGame(null)
   }
 
-  const handleOpenGameDetails = (game: IGame) => {
-    setSelectedGame(game)
-    setGameDetailsOpen(true)
-  }
+  const handleOpenGameDetails = (game: IGame | IGameSummary) => setRequestedId(game.id)
   //#endregion
 
   //#region add game
-  const [addGameDialogOpen, setAddGameDialogOpen] = useState(false)
+  // Mount on first open, then keep the publisher's draft when the dialog closes.
+  const [addGameDialogOpen, setAddGameDialogOpen] = useState<boolean>()
 
   const handleAddGameDialogOpen = () => {
     if (vrfRequired) {
-      setAlert({ error: 'Please verify your email address first. You can verify it from the user menu.' })
+      setAlert('Please verify your email address first. You can verify it from the user menu.')
       return
     }
     setAddGameDialogOpen(true)
@@ -198,94 +195,49 @@ const Landing = (props: ILandingProps) => {
   const handleAddGameDialogClose = () => setAddGameDialogOpen(false)
   //#endregion
 
-  // get user ratings
-  useEffect(() => {
-    const getRatings = async () => {
-      const gameIds = data.map(d => d.id)
-      const [resp, err] = await fetchRatings({ gameIds })
-      if (err) { setAlert(err); return }
-      setUserRatings(resp as IGetUserRatingsResponse)
-    }
-    if (isAuthenticated && hasRole([roles.user])) {
-      getRatings()
-    } else {
-      setUserRatings({})
-    }
-  }, [data, isAuthenticated])
+  const { page, pageSize, orderBy, searchText, genre, developer, publisher } = navigation
+  const filter = { orderBy, name: searchText, genre, developer, publisher } as IGamesFilter
+  const catalog = useQuery({
+    queryKey: ['games', filter, pageSize, page],
+    queryFn: ({ signal }) => fetchGames(filter, pageSize, page, signal),
+    placeholderData: keepPreviousData
+  })
+  const { games: data = [], count = 0 } = catalog.data ?? {}
 
-  // fetch games
   useEffect(() => {
-    const getData = async () => {
-      setIsLoading(true)
-      const filter = {
-        orderBy: navigation.orderBy,
-        name: navigation.searchText,
-        genre: navigation.genre,
-        developer: navigation.developer,
-        publisher: navigation.publisher,
-      } as IGamesFilter
-      const [resp, err] = await fetchGames(filter, navigation.pageSize, navigation.page)
-      if (err) { setAlert(err); setIsLoading(false); return }
-      const gamesResp = resp as IGames
-      setData(gamesResp.games)
-      setCount(gamesResp.count)
-      if (navigation.page > pagesCount(gamesResp.count)) resetToFirstPage()
-      setIsLoading(false)
+    if (catalog.data && !catalog.isPlaceholderData && page > 1 && page > pagesCount(count)) {
+      resetToFirstPage()
     }
-    getData()
-  }, [navigation.page, navigation.orderBy, navigation.searchText, navigation.genre, navigation.developer, navigation.publisher])
+  }, [page, catalog.data, catalog.isPlaceholderData])
 
-  // fetch top genres
-  useEffect(() => {
-    const getTopGenres = async () => {
-      const [resp, err] = await fetchTopGenres()
-      if (err) { setAlert(err); return }
-      setTopGenres((resp as IGenre[]).slice(0, topCategoriesLimit))
-    }
-    getTopGenres()
-  }, [])
+  const accountId = isAuthenticated ? claims.sub || claims.username : undefined
+  const userId = hasRole([roles.user]) ? accountId : undefined
+  const gameIds = data.map(game => game.id)
+  const ratings = useUserRatings(userId, gameIds)
+  const relatedRatings = useUserRatings(userId, selectedGame && !gameIds.includes(selectedGame.id) ? [selectedGame.id] : [])
+  const genres = useTopGenres()
+  const developers = useTopCompanies('dev')
+  const publishers = useTopCompanies('pub')
+  const topGenres = genres.data?.slice(0, topCategoriesLimit) ?? []
+  const topDevelopers = developers.data?.slice(0, topCategoriesLimit) ?? []
+  const topPublishers = publishers.data?.slice(0, topCategoriesLimit) ?? []
+  const queryError = catalog.error ?? ratings.error ?? relatedRatings.error ?? genres.error ?? developers.error ?? publishers.error
 
-  // fetch top developers
   useEffect(() => {
-    const getTopDevelopers = async () => {
-      const [resp, err] = await fetchTopCompanies('dev')
-      if (err) { setAlert(err); return }
-      setTopDevelopers((resp as ICompany[]).slice(0, topCategoriesLimit))
-    }
-    getTopDevelopers()
-  }, [])
-
-  // fetch top publishers
-  useEffect(() => {
-    const getTopPublishers = async () => {
-      const [resp, err] = await fetchTopCompanies('pub')
-      if (err) { setAlert(err); return }
-      setTopPublishers((resp as ICompany[]).slice(0, topCategoriesLimit))
-    }
-    getTopPublishers()
-  }, [])
+    if (queryError) setAlert(queryError.message)
+  }, [queryError])
 
   const searchFieldProps: ISearchFieldProps = {
-    text: navigation.searchText,
+    text: searchInput,
     changeText: handleSearchTextChange
   }
-
-  const categoryApplied = (): boolean =>
-    !!navigation.genre || !!navigation.developer || !!navigation.publisher
 
   const hasSidebarData = topGenres.length > 0 || topDevelopers.length > 0 || topPublishers.length > 0
 
   return (
-    <LocalizationProvider dateAdapter={DateAdapter}>
+    <>
       <Layout searchFieldProps={searchFieldProps} darkModeProps={darkModeProps}>
-        <Backdrop sx={t => ({ color: '#fff', zIndex: t.zIndex.drawer + 1 })} open={isLoading}>
-          <CircularProgress color="inherit" />
-        </Backdrop>
-
-        <AddGameModal
-          handleAddGameDialogClose={handleAddGameDialogClose}
-          addGameDialogOpen={addGameDialogOpen}
-        />
+        <LoadingBackdrop open={catalog.isLoading || (details.isFetching && requestedId !== selectedGame?.id)} />
 
         <Notification message={alert} resetMessage={() => setAlert(null)} />
 
@@ -337,15 +289,6 @@ const Landing = (props: ILandingProps) => {
             </Stack>
           )}
 
-          {/* Game details modal */}
-          <GameDetails
-            game={selectedGame}
-            showUserRating={isAuthenticated && hasRole([roles.user])}
-            userRating={userRatings[selectedGame?.id?.toString() || '']}
-            open={gameDetailsOpen}
-            handleClose={handleCloseGameDetails}
-          />
-
           {/* 2-col layout: sidebar + grid */}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: hasSidebarData ? '200px 1fr' : '1fr' }, gap: { xs: 2, md: 4 } }}>
             {/* Sidebar — md+ only */}
@@ -374,7 +317,7 @@ const Landing = (props: ILandingProps) => {
                     <GameCard
                       game={game}
                       handleOpenDetails={handleOpenGameDetails}
-                      userRating={userRatings[game.id?.toString()]}
+                      userRating={ratings.data?.[game.id]}
                     />
                   </Grid>
                 ))}
@@ -401,7 +344,28 @@ const Landing = (props: ILandingProps) => {
         </Box>
         <Footer />
       </Layout>
-    </LocalizationProvider>
+      <Suspense fallback={<LoadingBackdrop />}>
+        {hasRole([roles.publisher]) && addGameDialogOpen !== undefined && (
+          <AddGameModal
+            key={accountId}
+            handleAddGameDialogClose={handleAddGameDialogClose}
+            handleGameAdded={() => setAddGameDialogOpen(undefined)}
+            addGameDialogOpen={addGameDialogOpen}
+          />
+        )}
+        {requestedId !== undefined && (
+          <GameDetails
+            key={userId}
+            game={selectedGame}
+            showUserRating={!!userId}
+            userRating={selectedGame ? (relatedRatings.data ?? ratings.data)?.[selectedGame.id] : undefined}
+            open={!!selectedGame}
+            handleClose={handleCloseGameDetails}
+            handleSelectGame={handleOpenGameDetails}
+          />
+        )}
+      </Suspense>
+    </>
   )
 }
 

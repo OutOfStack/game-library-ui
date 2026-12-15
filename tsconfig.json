@@ -17,12 +17,12 @@
     "noImplicitThis": true,
     "strictNullChecks": true,
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "types": ["vitest"]
+    "types": ["vitest", "vite/client", "node"]
   },
   "include": [
     "src"
