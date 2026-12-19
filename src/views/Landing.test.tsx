@@ -444,6 +444,23 @@ test('refreshes ratings and game data after saving and loads related ratings sep
   expect(client.getQueryData(['ratings', user, [1]])).toEqual({ 1: 4 })
 })
 
+test('shows the refreshed catalog rating after rating while the details endpoint reports none', async () => {
+  user = role = 'user'
+  fetchDetails.mockImplementation(() => Response.json({ ...details, rating: 0 }))
+  const catalog = request.getMockImplementation()!
+  let averageRating = 4
+  request.mockImplementation((url, config) => new URL(url).pathname === '/api/games' && config.method !== 'POST'
+    ? Response.json({ games: [{ ...catalogGame, rating: averageRating }], count: 25 })
+    : catalog(url, config))
+  renderLanding()
+  const dialog = await openDetails()
+  await waitFor(() => expect(dialog).toHaveTextContent('4.0 / 5'))
+
+  averageRating = 4.5
+  fireEvent.click(within(dialog).getByRole('radio', { name: '5 Stars' }))
+  await waitFor(() => expect(dialog).toHaveTextContent('4.5 / 5'))
+})
+
 test('clears private ratings on account change and logout', async () => {
   user = 'first'
   role = 'user'

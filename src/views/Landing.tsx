@@ -260,7 +260,8 @@ const Landing = (props: ILandingProps) => {
 
   const shownGame = selectedGame && {
     ...selectedGame,
-    rating: selectedGame.rating || listRatings[selectedGame.id] || data.find(g => g.id === selectedGame.id)?.rating || 0
+    // the catalog is refetched after rating; the snapshot only covers related games outside the page
+    rating: selectedGame.rating || data.find(g => g.id === selectedGame.id)?.rating || listRatings[selectedGame.id] || 0
   }
 
   return (
