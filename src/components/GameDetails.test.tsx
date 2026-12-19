@@ -48,8 +48,8 @@ test('renders rich detail sections and selects a related game', () => {
   expect(screen.getByText('Single player')).toBeInTheDocument()
   expect(screen.getByTitle('Game trailer')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/first')
   expect(screen.getByRole('link', { name: 'Watch another trailer' })).toHaveAttribute('href', game.trailers[1])
-  expect(screen.getByText('Similar Games')).toBeInTheDocument()
-  expect(screen.getByText('More from This Franchise')).toBeInTheDocument()
+  expect(screen.getByText('Similar games')).toBeInTheDocument()
+  expect(screen.getByText('More from this franchise')).toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('button', { name: /Similar/ }))
   expect(handleSelectGame).toHaveBeenCalledWith(game.similarGames[0])
@@ -58,10 +58,10 @@ test('renders rich detail sections and selects a related game', () => {
 test('omits empty rich detail sections', () => {
   renderDetails({ game: { ...game, trailers: [], gameModes: [], similarGames: [], franchiseGames: [] } })
 
-  expect(screen.queryByText('Game Modes')).not.toBeInTheDocument()
+  expect(screen.queryByText('Game modes')).not.toBeInTheDocument()
   expect(screen.queryByTitle('Game trailer')).not.toBeInTheDocument()
-  expect(screen.queryByText('Similar Games')).not.toBeInTheDocument()
-  expect(screen.queryByText('More from This Franchise')).not.toBeInTheDocument()
+  expect(screen.queryByText('Similar games')).not.toBeInTheDocument()
+  expect(screen.queryByText('More from this franchise')).not.toBeInTheDocument()
 })
 
 test('clears a saved rating by rating the game 0', async () => {
@@ -76,4 +76,35 @@ test.each([
 ])('does not offer rating for %s', (_, props) => {
   renderDetails(props)
   expect(screen.queryByText('Your rating')).not.toBeInTheDocument()
+})
+
+test('shows the rating out of 5 and lists stores before other links', () => {
+  renderDetails({ game: { ...game, websites: ['https://x.com/game', 'https://store.steampowered.com/app/1'] } })
+
+  expect(document.body).toHaveTextContent('4.0 / 5')
+  const websites = screen.getAllByRole('link').map(l => l.textContent).filter(name => name === 'Steam' || name === 'X')
+  expect(websites).toEqual(['Steam', 'X'])
+})
+
+test('names a website by its whole host, not a fragment of it', () => {
+  renderDetails({ game: { ...game, websites: ['https://www.roblox.com/games/1', 'https://x.com.example.org/game', 'https://x.company/game', 'https://mobile.x.com/game'] } })
+  const names = screen.getAllByRole('link').map(l => l.textContent)
+  expect(names).toEqual(expect.arrayContaining(['roblox.com', 'x.com.example.org', 'x.company', 'X']))
+  expect(names.filter(name => name === 'X')).toHaveLength(1)
+})
+
+test('says when a game has no rating yet', () => {
+  renderDetails({ game: { ...game, rating: 0 } })
+  expect(screen.getByText('Not rated yet')).toBeInTheDocument()
+})
+
+test('offers a way back only after moving to a related game', () => {
+  const handleBack = vi.fn()
+  const { unmount } = renderDetails()
+  expect(screen.queryByRole('button', { name: 'Back to previous game' })).not.toBeInTheDocument()
+  unmount()
+
+  renderDetails({ handleBack })
+  fireEvent.click(screen.getByRole('button', { name: 'Back to previous game' }))
+  expect(handleBack).toHaveBeenCalled()
 })

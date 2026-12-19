@@ -8,7 +8,7 @@ import './SignInModal'
 import './SignUpModal'
 import './EmailVerificationModal'
 
-vi.mock('@react-oauth/google', () => ({ GoogleLogin: () => null }))
+vi.mock('@react-oauth/google', () => ({ GoogleLogin: () => null, GoogleOAuthProvider: ({ children }: { children: React.ReactNode }) => children }))
 
 const accessToken = (claims: object) => `.${btoa(JSON.stringify(claims))}.`
 

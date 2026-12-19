@@ -11,6 +11,8 @@ src/
 ├── utils/             # Utility functions
 └── views/             # Page components
 ```
+- Codemap, data flow and invariants: `ARCHITECTURE.md`. Read it before changing navigation, data fetching or auth.
+- Deferred work: `docs/backlog/`, one file per item.
 - Entry points: `index.html`, `src/index.tsx`, `src/App.tsx`.
 - Assets/static: `public/` (favicons, HTML policies). Build output: `build/`.
 - Tests live beside code (e.g. `src/App.test.tsx`). Test setup: `src/setupTests.ts`.
@@ -23,7 +25,7 @@ src/
 - `bun run test`: Run the Vitest suite.
 - `bunx tsc --noEmit`: Type-check (Vite and Vitest strip types without checking them; CI runs this).
 - `./env.sh`: Generate runtime `env-config.js` from `.env`.
-- Make targets: `make run` (`./env.sh` then `bun run dev`), `make build`, `make test`, `make update`, `make updateall`.
+- Make targets: `make run` (`./env.sh` then `bun run dev`), `make build`, `make test`, `make outdated`, `make update`, `make updateall`.
 
 ### Setup Steps
 1. Configure `.env` with backend service URLs and credentials:
@@ -49,7 +51,7 @@ src/
 ### API Communication
 - **Base request**: API calls go through `src/hooks/request/baseRequest.ts`. `queryRequest` throws on error responses for use in queries and mutations; `baseRequest` returns `[data, error]` tuples for older callers.
 - **Endpoints**: URLs are configured in `src/api-clients/endpoints.ts` from runtime environment variables.
-- **Hooks**: service hooks (`useGames`, `useAuth`, `useTopGenres`, `useUserRatings`, ...) wrap the API. Reads use `useQuery`, writes use `useMutation`; the shared client comes from `createQueryClient()` in `src/utils/queryClient.ts`.
+- **Hooks**: service hooks (`useGames`, `useAuth`, `useTopGenres`, `useTopCompanies`, `useUserRatings`, ...) wrap the API. Reads use `useQuery`, writes use `useMutation`; the shared client comes from `createQueryClient()` in `src/utils/queryClient.ts`.
 
 ### Authentication
 - JWT access token persisted in localStorage, refreshed via an httpOnly refresh-token cookie.
@@ -66,28 +68,30 @@ src/
 - Custom palette built on the MUI color system; responsive layout with `useMediaQuery`.
 
 ### Component Organization
-- **Layout**: main wrapper with header and content area.
+- **Layout**: skip link, `Header`, the `main` landmark and `Footer`.
 - **GameCard**: a game in the catalog grid.
 - **GameDetails**: detailed game view in a dialog.
 - **Header**: navigation with search and authentication.
 - **Modal**: reusable dialog for forms.
+- **Views**: `Landing` (catalog page) and `GitHubCallback` (OAuth redirect target).
 
 ### State Management
 - No global state library (Redux, Zustand, etc.).
-- Server data lives in the TanStack Query cache; UI state in React hooks and props.
+- Catalog navigation (page, sort, search, filters, open game) lives in the URL, owned by `useGamesNavigation`.
+- Server data lives in the TanStack Query cache; remaining UI state in React hooks and props.
 - Authentication state is centralized in `useAuth`.
 
 ## Coding Style & Naming Conventions
 - Files: components `PascalCase.tsx` (e.g. `GameCard.tsx`); hooks `useSomething.ts`; utils `camelCase.ts`; types `PascalCase.ts` under `src/types/`.
 - Formatting: 2-space indentation, single quotes.
 - Components: functional components + hooks (no class components).
-- Linting: ESLint via `.eslintrc.json` (React recommended rules).
+- Linting: `.eslintrc.json` exists, but ESLint is not installed and nothing runs it; type-checking (`bunx tsc --noEmit`) is the enforced check.
 - NEVER change existing code styling like importing every component on individual line or adding ';' at the end of line.
 
 ## Testing Guidelines
 - Vitest with the jsdom environment, configured in `vite.config.ts`; React Testing Library and `@testing-library/jest-dom`.
 - Test files: `*.test.tsx|ts` colocated with source.
-- `src/setupTests.ts` sets up matchMedia, TextEncoder/Decoder, storage and `window._env_` polyfills.
+- `src/setupTests.ts` sets up matchMedia, TextEncoder/Decoder, storage and `window._env_` polyfills, and stubs `window.scrollTo` and `scrollIntoView`.
 - Cover hooks, components and utils with focused tests.
 
 ## Commit & Pull Request Guidelines

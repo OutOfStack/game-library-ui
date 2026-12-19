@@ -4,7 +4,7 @@ import { useTheme } from '@mui/material/styles'
 import StarIcon from '@mui/icons-material/Star'
 
 import { IGame } from '../types/Game'
-import { To1Precision } from '../utils/format'
+import { monoFont, To1Precision } from '../utils/format'
 
 
 interface IGameCardProps {
@@ -49,7 +49,7 @@ const GameCard = (props: IGameCardProps) => {
         '&:hover': {
           borderColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.2)',
           boxShadow: '0 14px 30px -14px rgba(0,0,0,0.45)',
-          transform: 'translateY(-2px)',
+          '@media (prefers-reduced-motion: no-preference)': { transform: 'translateY(-2px)' },
         }
       }}
     >
@@ -76,7 +76,7 @@ const GameCard = (props: IGameCardProps) => {
               transition: 'opacity 200ms ease'
             }}
             src={game.logoUrl}
-            alt={`${game.name} logo`}
+            alt={`${game.name} cover`}
             loading="lazy"
             onLoad={() => setImageLoaded(true)}
             onError={() => setImageLoaded(true)}
@@ -110,31 +110,35 @@ const GameCard = (props: IGameCardProps) => {
         </Box>
       </CardActionArea>
       <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 }, flex: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        <Typography variant="subtitle1" noWrap sx={{ fontWeight: 600, fontSize: 14, lineHeight: 1.3 }}>
+        <Typography component="h3" variant="subtitle1" noWrap sx={{ fontWeight: 600, fontSize: 14, lineHeight: 1.3 }}>
           {game.name}
         </Typography>
 
-        <Typography variant="subtitle2" noWrap sx={{ fontSize: 12 }}>
+        <Typography variant="subtitle2" component="p" noWrap sx={{ fontSize: 12 }}>
           {game.publishers?.length > 0
             ? game.publishers[0].name
             : <span>&nbsp;</span>
           }
         </Typography>
 
-        <Box sx={{ mt: 'auto', pt: 0.5, display: 'flex', alignItems: 'center' }}>
-          {game.rating > 0 && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontFamily: 'JetBrains Mono, monospace', fontSize: 12, fontWeight: 600, color: 'text.primary' }}>
-              <StarIcon sx={{ fontSize: 13, color: 'primary.main' }} />
-              {To1Precision(game.rating)}
-            </Box>
-          )}
-          <Typography sx={{ fontSize: 11, color: 'text.disabled', fontFamily: 'JetBrains Mono, monospace', ml: 'auto' }}>
-            {game.releaseDate?.split('-')[0] || ''}
-          </Typography>
-        </Box>
+        <GameMeta rating={game.rating} releaseDate={game.releaseDate} />
       </CardContent>
     </Card>
   )
 }
+
+export const GameMeta = ({ rating, releaseDate }: { rating: number, releaseDate?: string }) => (
+  <Box sx={{ mt: 'auto', pt: 0.5, display: 'flex', alignItems: 'center' }}>
+    {rating > 0 && (
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontFamily: monoFont, fontSize: 12, fontWeight: 600, color: 'text.primary' }}>
+        <StarIcon sx={{ fontSize: 13, color: 'primary.main' }} />
+        {To1Precision(rating)}
+      </Box>
+    )}
+    <Typography sx={{ fontSize: 11, color: 'text.secondary', fontFamily: monoFont, ml: 'auto' }}>
+      {releaseDate?.split('-')[0] || ''}
+    </Typography>
+  </Box>
+)
 
 export default memo(GameCard)

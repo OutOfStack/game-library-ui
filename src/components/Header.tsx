@@ -1,8 +1,8 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
-import { useNavigate } from 'react-router'
+import { Link as RouterLink } from 'react-router'
 import {
   Alert, AlertColor, AppBar, Avatar, Box, Button,
-  IconButton, Snackbar, Toolbar, Tooltip, Typography, useMediaQuery
+  IconButton, Link, Snackbar, Toolbar, Tooltip, Typography, useMediaQuery, useScrollTrigger
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import LoginIcon from '@mui/icons-material/LoginRounded'
@@ -14,7 +14,6 @@ import MenuIcon from '@mui/icons-material/Menu'
 
 import { Search, SearchIconWrapper, StyledInputBase } from './SearchField'
 import LoadingBackdrop from './LoadingBackdrop'
-import UserMenu from '../components/UserMenu'
 import { IToken } from '../types/Auth/Claims'
 import { IValidationResponse } from '../types/Validation'
 import { stringAvatar } from '../utils/avatar'
@@ -23,6 +22,7 @@ import { useAuth } from '../hooks/useAuth'
 const SignUpModal = lazy(() => import('./SignUpModal'))
 const SignInModal = lazy(() => import('./SignInModal'))
 const EmailVerificationModal = lazy(() => import('./EmailVerificationModal'))
+const UserMenu = lazy(() => import('./UserMenu'))
 
 export interface ISearchFieldProps {
   text: string,
@@ -44,10 +44,10 @@ const Header = (props: IHeaderProps) => {
   const { searchFieldProps, darkModeProps } = props
 
   const { claims, isAuthenticated, setUserTokenStorage, logout, verifyEmail, resendVerification } = useAuth()
-  const navigate = useNavigate()
   const theme = useTheme()
   const matchesMd = useMediaQuery(theme.breakpoints.up('md'))
   const matchesXs = useMediaQuery(theme.breakpoints.only('xs'))
+  const hideHeader = useScrollTrigger() && matchesXs
 
   const { name, username, vrf_required } = claims
   const avatar = stringAvatar(name || username || '')
@@ -61,6 +61,8 @@ const Header = (props: IHeaderProps) => {
   }
   const [alert, setAlert] = useState(defaultAlert)
   const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null)
+  // stays mounted after the first open, so the delete confirmation outlives the closed menu
+  const [userMenuLoaded, setUserMenuLoaded] = useState(false)
   const [registerDialogOpen, setRegisterDialogOpen] = useState(false)
   const [loginDialogOpen, setLoginDialogOpen] = useState(false)
   const [verifyEmailDialogOpen, setVerifyEmailDialogOpen] = useState(false)
@@ -95,6 +97,7 @@ const Header = (props: IHeaderProps) => {
   }
 
   const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
+    setUserMenuLoaded(true)
     setMenuAnchorEl(event.currentTarget)
   }
 
@@ -145,13 +148,13 @@ const Header = (props: IHeaderProps) => {
 
   //#endregion
 
+
   const DarkThemeIcon = () => {
     return (
       <Tooltip title={darkModeProps.darkMode ? "Light mode" : "Dark mode"}>
-        {darkModeProps.darkMode
-          ? <LightModeIcon fontSize="large" onClick={() => darkModeProps.changeMode()} sx={{ pl: theme.spacing(1), cursor: 'pointer' }} />
-          : <DarkModeIcon fontSize="large" onClick={() => darkModeProps.changeMode()} sx={{ pl: theme.spacing(1), cursor: 'pointer' }} />
-        }
+        <IconButton color="inherit" onClick={() => darkModeProps.changeMode()}>
+          {darkModeProps.darkMode ? <LightModeIcon /> : <DarkModeIcon />}
+        </IconButton>
       </Tooltip>
     )
   }
@@ -172,28 +175,35 @@ const Header = (props: IHeaderProps) => {
           {alert.message}
         </Alert>
       </Snackbar>
-      <AppBar position="sticky" color="transparent">
+      <AppBar
+        position="sticky"
+        color="transparent"
+        sx={{
+          transform: hideHeader ? 'translateY(-100%)' : 'none',
+          transition: theme.transitions.create('transform', { duration: theme.transitions.duration.shorter }),
+          '&:focus-within': { transform: 'none' }
+        }}
+      >
         <Toolbar sx={{ px: { xs: 1, sm: 2 } }}>
-          <Box sx={{ maxWidth: 'lg', width: '100%', mx: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography
-              variant={matchesXs ? 'subtitle2' : 'h5'}
-              sx={{ cursor: 'pointer', mr: 1 }}
-              onClick={() => { navigate("/"); navigate(0) }}
-            >
-              Game Library
+          <Box sx={{ maxWidth: 'lg', width: '100%', mx: 'auto', display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'center', columnGap: 1, py: { xs: 1, sm: 0 } }}>
+            <Typography component="h1" variant="h5" noWrap sx={{ mr: 1, fontSize: { xs: 20, sm: 24 } }}>
+              <Link component={RouterLink} to="/" color="inherit" underline="none">
+                Game Library
+              </Link>
             </Typography>
 
             <Box sx={{ flexGrow: 1 }} />
 
-            <Search sx={{ ml: 1 }}>
+            <Search role="search" sx={{ ml: { xs: 0, sm: 1 }, order: { xs: 1, sm: 0 }, flexBasis: { xs: '100%', sm: 'auto' }, mt: { xs: 1, sm: 0 } }}>
               <SearchIconWrapper>
                 <SearchIcon />
               </SearchIconWrapper>
               <StyledInputBase
-                placeholder="Enter game name"
+                placeholder="Search games"
                 value={searchFieldProps.text}
                 onChange={searchFieldProps.changeText}
                 disabled={searchFieldProps.disabled}
+                slotProps={{ input: { 'aria-label': 'Search games' } }}
               />
             </Search>
 
@@ -206,33 +216,41 @@ const Header = (props: IHeaderProps) => {
                   <Typography variant="subtitle1" sx={{ ml: 0.5 }}>{username}</Typography>
                 }
                 <DarkThemeIcon />
-                <Tooltip title={matchesXs ? 'User menu' : ''}>
-                  <IconButton onClick={handleMenuOpen} sx={{ ml: 0.5 }}>
+                <Tooltip title="Account menu">
+                  <IconButton aria-label="Account menu" onClick={handleMenuOpen} sx={{ ml: 0.5 }}>
                     <MenuIcon color="inherit" />
                   </IconButton>
                 </Tooltip>
-                <UserMenu
-                  anchorEl={menuAnchorEl}
-                  onClose={handleMenuClose}
-                  vrf_required={vrf_required}
-                  onVerifyEmailClick={() => {
-                    setVerifyEmailDialogOpen(true)
-                    setVerifyEmailDismissed(false)
-                  }}
-                  onLogout={logout}
-                  onDeleteSuccess={handleDeleteSuccess}
-                  onDeleteError={handleDeleteError}
-                />
+                {userMenuLoaded && (
+                  <Suspense fallback={null}>
+                    <UserMenu
+                      anchorEl={menuAnchorEl}
+                      onClose={handleMenuClose}
+                      vrf_required={vrf_required}
+                      onVerifyEmailClick={() => {
+                        setVerifyEmailDialogOpen(true)
+                        setVerifyEmailDismissed(false)
+                      }}
+                      onLogout={logout}
+                      onDeleteSuccess={handleDeleteSuccess}
+                      onDeleteError={handleDeleteError}
+                    />
+                  </Suspense>
+                )}
               </>
               : <>
                 <DarkThemeIcon />
                 {matchesXs
                   ? <>
                     <Tooltip title="Register">
-                      <PersonAddIcon fontSize="large" onClick={() => setRegisterDialogOpen(true)} sx={{ pl: theme.spacing(1) }} />
+                      <IconButton color="inherit" onClick={() => setRegisterDialogOpen(true)}>
+                        <PersonAddIcon />
+                      </IconButton>
                     </Tooltip>
                     <Tooltip title="Login">
-                      <LoginIcon fontSize="large" onClick={() => setLoginDialogOpen(true)} sx={{ pl: theme.spacing(1) }} />
+                      <IconButton color="inherit" onClick={() => setLoginDialogOpen(true)}>
+                        <LoginIcon />
+                      </IconButton>
                     </Tooltip>
                   </>
                   : <Box>

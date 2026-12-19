@@ -84,3 +84,7 @@ Object.defineProperty(window, '_env_', {
     AUTH_URL: 'http://localhost:8001'
   }
 })
+
+// jsdom has no scrolling; paging scrolls the window to the top
+window.scrollTo = vi.fn() as typeof window.scrollTo
+Element.prototype.scrollIntoView = vi.fn()

@@ -1,8 +1,8 @@
 import React, { lazy, Suspense, useState, useEffect } from 'react'
-import { keepPreviousData, skipToken, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Box, Button, Grid, Pagination, Stack, Typography, ToggleButton, ToggleButtonGroup, useMediaQuery, useTheme, ListItem,
-  List, ListItemText, ListItemButton, Divider, alpha
+  Alert, Box, Button, ButtonBase, Chip, Divider, Grid, List, ListItem, ListItemText, ListItemButton, Pagination, Skeleton, Stack,
+  Typography, ToggleButton, ToggleButtonGroup, alpha, useMediaQuery, useTheme
 } from '@mui/material'
 import AbcIcon from '@mui/icons-material/AbcRounded'
 import WhatshotIcon from '@mui/icons-material/WhatshotRounded'
@@ -16,13 +16,13 @@ import Notification from '../components/Notification'
 import { IDarkModeProps, ISearchFieldProps } from '../components/Header'
 import { IGame, IGameDetails, IGameSummary, IGamesFilter } from '../types/Game'
 import { roles } from '../types/Auth/User'
+import { monoFont } from '../utils/format'
 import { useGames } from '../hooks/useGames'
 import { useTopGenres } from '../hooks/useGenres'
 import { useTopCompanies } from '../hooks/useCompanies'
 import { useUserRatings } from '../hooks/useUser'
 import { useAuth } from '../hooks/useAuth'
-import { useGamesNavigation } from '../hooks/useGamesNavigation'
-import Footer from '../components/Footer'
+import { developerParam, genreParam, publisherParam, searchTextParam, useGamesNavigation } from '../hooks/useGamesNavigation'
 
 const GameDetails = lazy(() => import('../components/GameDetails'))
 const AddGameModal = lazy(() => import('../components/AddGameModal'))
@@ -38,14 +38,11 @@ interface IFacetGroupProps {
 }
 
 const FacetGroup = ({ title, items, selected, onSelect, type }: IFacetGroupProps) => {
-  const theme = useTheme()
-  const accent = theme.palette.primary.main
-
   if (items.length === 0) return null
 
   return (
     <Box sx={{ mb: 3 }}>
-      <Typography variant="overline" sx={{ display: 'block', color: 'text.secondary', mb: 0.5 }}>
+      <Typography component="h2" variant="overline" sx={{ display: 'block', color: 'text.secondary', mb: 0.5 }}>
         {title}
       </Typography>
       <Divider sx={{ mb: 0.5 }} />
@@ -57,10 +54,10 @@ const FacetGroup = ({ title, items, selected, onSelect, type }: IFacetGroupProps
               <ListItemButton
                 dense
                 selected={isSel}
+                aria-pressed={isSel}
                 onClick={() => onSelect(type, item.id)}
                 sx={{
                   borderRadius: 1.5,
-                  borderLeft: `2px solid ${isSel ? accent : 'transparent'}`,
                   pl: 1.25,
                   py: 0.75,
                   '&.Mui-selected': {
@@ -86,41 +83,49 @@ const FacetGroup = ({ title, items, selected, onSelect, type }: IFacetGroupProps
 }
 
 interface IMobilePillRowProps {
+  title: string
   items: { id: number; name: string }[]
   selected: number
   onSelect: (type: 'genre' | 'publisher' | 'developer', id: number) => void
   type: 'genre' | 'publisher' | 'developer'
 }
 
-const MobilePillRow = ({ items, selected, onSelect, type }: IMobilePillRowProps) => {
+const MobilePillRow = ({ title, items, selected, onSelect, type }: IMobilePillRowProps) => {
   const theme = useTheme()
   if (items.length === 0) return null
   return (
-    <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', '&::-webkit-scrollbar': { display: 'none' } }}>
-      {items.map(item => {
-        const isSel = selected === item.id
-        return (
-          <Box
-            key={item.id}
-            onClick={() => onSelect(type, item.id)}
-            sx={{
-              flexShrink: 0,
-              px: 1.5, py: 0.625, borderRadius: 999,
-              fontSize: 12, fontWeight: isSel ? 500 : 400,
-              border: '1px solid',
-              borderColor: isSel ? 'primary.main' : 'divider',
-              bgcolor: isSel ? alpha(theme.palette.primary.main, 0.13) : 'transparent',
-              color: isSel ? 'text.primary' : 'text.secondary',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              userSelect: 'none',
-              transition: 'all 120ms',
-            }}
-          >
-            {item.name}
-          </Box>
-        )
-      })}
+    <Box role="group" aria-label={title} sx={{ display: 'flex', alignItems: 'center' }}>
+      <Typography variant="overline" aria-hidden sx={{ flex: '0 0 76px', color: 'text.secondary', lineHeight: 1 }}>
+        {title}
+      </Typography>
+      {/* vertical padding gives each 32px pill a 44px touch target without overlapping the next row */}
+      <Box sx={{ display: 'flex', gap: 0.75, py: 0.75, overflowX: 'auto', '&::-webkit-scrollbar': { display: 'none' } }}>
+        {items.map(item => {
+          const isSel = selected === item.id
+          return (
+            <ButtonBase
+              key={item.id}
+              aria-pressed={isSel}
+              onClick={() => onSelect(type, item.id)}
+              sx={{
+                flexShrink: 0,
+                position: 'relative',
+                '&::before': { content: '""', position: 'absolute', inset: '-6px 0' },
+                height: 32, px: 1.5, borderRadius: 999,
+                fontSize: 13, fontWeight: isSel ? 500 : 400,
+                border: '1px solid',
+                borderColor: isSel ? 'primary.main' : 'divider',
+                bgcolor: isSel ? alpha(theme.palette.primary.main, 0.13) : 'transparent',
+                color: isSel ? 'text.primary' : 'text.secondary',
+                whiteSpace: 'nowrap',
+                transition: 'border-color 120ms, background-color 120ms, color 120ms',
+              }}
+            >
+              {item.name}
+            </ButtonBase>
+          )
+        })}
+      </Box>
     </Box>
   )
 }
@@ -133,19 +138,27 @@ const Landing = (props: ILandingProps) => {
   const { darkModeProps } = props
 
   const { fetchPage: fetchGames, fetchById: fetchGameById } = useGames()
+  const queryClient = useQueryClient()
   const { hasRole, isAuthenticated, claims } = useAuth()
   const vrfRequired = claims.vrf_required || false
 
   const {
     navigation,
     searchInput,
-    defaultNavigation,
     pagesCount,
     handleSorting,
     handleSearchTextChange,
     handleCategoryChange,
+    clearFilter,
+    clearFilters,
     handleNavigation,
-    resetToFirstPage
+    resetToFirstPage,
+    gameId: requestedId,
+    canGoBackInGame,
+    openGame,
+    closeGame,
+    gameBack,
+    undoGame
   } = useGamesNavigation()
 
   const theme = useTheme()
@@ -158,7 +171,7 @@ const Landing = (props: ILandingProps) => {
 
   //#region game details modal
   const [selectedGame, setSelectedGame] = useState<IGameDetails | null>(null)
-  const [requestedId, setRequestedId] = useState<number>()
+  if (requestedId === undefined && selectedGame) setSelectedGame(null)
   const details = useQuery({
     queryKey: ['game', requestedId],
     queryFn: requestedId === undefined ? skipToken : ({ signal }) => fetchGameById(requestedId, signal)
@@ -169,16 +182,11 @@ const Landing = (props: ILandingProps) => {
     if (details.data) setSelectedGame(details.data)
     if (details.error) {
       setAlert(details.error.message)
-      if (!details.data) setRequestedId(selectedGame?.id)
+      if (!details.data) undoGame()
     }
   }, [details.data, details.error])
 
-  const handleCloseGameDetails = () => {
-    setRequestedId(undefined)
-    setSelectedGame(null)
-  }
-
-  const handleOpenGameDetails = (game: IGame | IGameSummary) => setRequestedId(game.id)
+  const handleOpenGameDetails = (game: IGame | IGameSummary, related = false) => openGame(game.id, related)
   //#endregion
 
   //#region add game
@@ -221,7 +229,8 @@ const Landing = (props: ILandingProps) => {
   const topGenres = genres.data?.slice(0, topCategoriesLimit) ?? []
   const topDevelopers = developers.data?.slice(0, topCategoriesLimit) ?? []
   const topPublishers = publishers.data?.slice(0, topCategoriesLimit) ?? []
-  const queryError = catalog.error ?? ratings.error ?? relatedRatings.error ?? genres.error ?? developers.error ?? publishers.error
+  // a failed catalog shows its own alert, so the same outage isn't reported twice
+  const queryError = catalog.isError ? null : ratings.error ?? relatedRatings.error ?? genres.error ?? developers.error ?? publishers.error
 
   useEffect(() => {
     if (queryError) setAlert(queryError.message)
@@ -234,10 +243,19 @@ const Landing = (props: ILandingProps) => {
 
   const hasSidebarData = topGenres.length > 0 || topDevelopers.length > 0 || topPublishers.length > 0
 
+  // a category picked from a link may be outside the top lists
+  const facetName = (items: { id: number; name: string }[], id: number) => items.find(i => i.id === id)?.name ?? `#${id}`
+  const activeFilters = ([
+    [searchTextParam, 'Search', searchText],
+    [genreParam, 'Genre', genre && facetName(topGenres, genre)],
+    [publisherParam, 'Publisher', publisher && facetName(topPublishers, publisher)],
+    [developerParam, 'Developer', developer && facetName(topDevelopers, developer)]
+  ] as const).filter(([, , value]) => value)
+
   return (
     <>
       <Layout searchFieldProps={searchFieldProps} darkModeProps={darkModeProps}>
-        <LoadingBackdrop open={catalog.isLoading || (details.isFetching && requestedId !== selectedGame?.id)} />
+        <LoadingBackdrop open={details.isFetching && requestedId !== selectedGame?.id} />
 
         <Notification message={alert} resetMessage={() => setAlert(null)} />
 
@@ -257,24 +275,26 @@ const Landing = (props: ILandingProps) => {
               value={navigation.orderBy}
               size="small"
               exclusive
+              fullWidth={matchesXs}
               onChange={handleSorting}
-              aria-label="sorting"
+              aria-label="Sort by"
+              sx={{ '& .MuiToggleButton-root': { flexDirection: { xs: 'column', sm: 'row' }, gap: { xs: 0.25, sm: 0 }, minHeight: { xs: 48, sm: 'auto' }, fontSize: { xs: 12, sm: 13 } } }}
             >
-              <ToggleButton value="default" title="Trending" size={mediaQueryToSize()}>
-                <WhatshotIcon fontSize="small" sx={{ mr: matchesXs ? 0 : 0.75 }} />
-                {!matchesXs && 'Trending'}
+              <ToggleButton value="default" size={mediaQueryToSize()}>
+                <WhatshotIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.75 } }} />
+                Trending
               </ToggleButton>
-              <ToggleButton value="releaseDate" title="Newest" size={mediaQueryToSize()}>
-                <DateRangeIcon fontSize="small" sx={{ mr: matchesXs ? 0 : 0.75 }} />
-                {!matchesXs && 'Newest'}
+              <ToggleButton value="releaseDate" size={mediaQueryToSize()}>
+                <DateRangeIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.75 } }} />
+                Newest
               </ToggleButton>
-              <ToggleButton value="name" title="A–Z" size={mediaQueryToSize()}>
-                <AbcIcon fontSize="small" sx={{ mr: matchesXs ? 0 : 0.75 }} />
-                {!matchesXs && 'A–Z'}
+              <ToggleButton value="name" size={mediaQueryToSize()}>
+                <AbcIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.75 } }} />
+                A–Z
               </ToggleButton>
-              <ToggleButton value="rating" title="Top rated" size={mediaQueryToSize()}>
-                <StarIcon fontSize="small" sx={{ mr: matchesXs ? 0 : 0.75 }} />
-                {!matchesXs && 'Top rated'}
+              <ToggleButton value="rating" size={mediaQueryToSize()}>
+                <StarIcon fontSize="small" sx={{ mr: { xs: 0, sm: 0.75 } }} />
+                Top rated
               </ToggleButton>
             </ToggleButtonGroup>
 
@@ -282,10 +302,10 @@ const Landing = (props: ILandingProps) => {
 
           {/* Mobile: horizontal scroll category pills */}
           {!matchesMd && hasSidebarData && (
-            <Stack spacing={1} sx={{ pb: 2 }}>
-              <MobilePillRow items={topGenres} selected={navigation.genre} onSelect={handleCategoryChange} type="genre" />
-              <MobilePillRow items={topPublishers} selected={navigation.publisher} onSelect={handleCategoryChange} type="publisher" />
-              <MobilePillRow items={topDevelopers} selected={navigation.developer} onSelect={handleCategoryChange} type="developer" />
+            <Stack sx={{ pb: 1.5 }}>
+              <MobilePillRow title="Genre" items={topGenres} selected={navigation.genre} onSelect={handleCategoryChange} type="genre" />
+              <MobilePillRow title="Publisher" items={topPublishers} selected={navigation.publisher} onSelect={handleCategoryChange} type="publisher" />
+              <MobilePillRow title="Developer" items={topDevelopers} selected={navigation.developer} onSelect={handleCategoryChange} type="developer" />
             </Stack>
           )}
 
@@ -301,13 +321,60 @@ const Landing = (props: ILandingProps) => {
             )}
 
             {/* Games grid + pagination */}
-            <Box>
-              {count > 0 && (
-                <Typography variant="caption" sx={{ display: 'block', color: 'text.disabled', mb: 1.5, fontFamily: 'JetBrains Mono, monospace' }}>
-                  {count.toLocaleString()} titles
-                </Typography>
+            <Box id="games" tabIndex={-1} sx={{ scrollMarginTop: 80, '&:focus': { outline: 'none' } }}>
+              <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 1, mb: 1.5 }}>
+                {count > 0 && (
+                  <Typography component="h2" variant="caption" sx={{ color: 'text.secondary', fontFamily: monoFont }}>
+                    {count.toLocaleString()} titles
+                  </Typography>
+                )}
+                {activeFilters.map(([param, name, value]) => (
+                  <Chip
+                    key={param}
+                    size="small"
+                    variant="outlined"
+                    label={`${name}: ${value}`}
+                    aria-label={`Remove ${name.toLowerCase()} ${value}`}
+                    onClick={() => clearFilter(param)}
+                    onDelete={() => clearFilter(param)}
+                  />
+                ))}
+                {activeFilters.length > 1 && (
+                  <Button size="small" onClick={clearFilters}>Clear all</Button>
+                )}
+              </Stack>
+
+              {catalog.isError && (
+                <Alert
+                  severity="error"
+                  variant="outlined"
+                  action={
+                    // the outage that broke the catalog usually broke the sidebar too, so retry every failed query
+                    <Button color="inherit" size="small" disabled={catalog.isFetching} onClick={() => queryClient.refetchQueries({ predicate: q => q.state.status === 'error' })}>
+                      Retry
+                    </Button>
+                  }
+                >
+                  Couldn't load games: {catalog.error.message}
+                </Alert>
               )}
+
+              {catalog.isSuccess && !catalog.isPlaceholderData && count === 0 && (
+                <Box sx={{ py: 8, textAlign: 'center' }}>
+                  <Typography variant="h5" component="h2" sx={{ mb: 1 }}>
+                    {searchText ? `No games match “${searchText}”` : activeFilters.length > 0 ? 'No games match these filters' : 'No games yet'}
+                  </Typography>
+                  {activeFilters.length > 0 && <>
+                    <Typography sx={{ color: 'text.secondary', mb: 2.5 }}>
+                      Try a shorter search or remove a filter.
+                    </Typography>
+                    <Button variant="outlined" onClick={clearFilters}>Show all games</Button>
+                  </>}
+                </Box>
+              )}
+
               <Grid
+                aria-busy={catalog.isLoading}
                 container
                 rowSpacing={{ xs: 0.5, sm: 1, md: 1.5, lg: 2 }}
                 columnSpacing={{ xs: 0.5, sm: 1, md: 1.5, lg: 2 }}
@@ -321,28 +388,34 @@ const Landing = (props: ILandingProps) => {
                     />
                   </Grid>
                 ))}
+                {catalog.isLoading && Array.from({ length: 12 }, (_, i) => (
+                  <Grid key={i} size={{ xs: 6, sm: 4, md: 3, lg: 2 }}>
+                    <Skeleton variant="rounded" sx={{ height: 'auto', aspectRatio: '528 / 748' }} />
+                    <Skeleton width="75%" sx={{ mt: 1 }} />
+                    <Skeleton width="45%" />
+                  </Grid>
+                ))}
               </Grid>
 
               {count > 0 && (
                 <Stack sx={{ alignItems: 'center', pt: 3 }}>
                   <Pagination
-                    defaultPage={defaultNavigation.page}
-                    hidePrevButton={navigation.page === defaultNavigation.page}
-                    hideNextButton={navigation.page >= pagesCount(count)}
                     siblingCount={0}
                     count={pagesCount(count)}
                     page={navigation.page}
                     variant="outlined"
                     shape="rounded"
                     size="large"
-                    onChange={(_, page) => handleNavigation(page)}
+                    onChange={(_, page) => {
+                      handleNavigation(page)
+                      window.scrollTo({ top: 0 })
+                    }}
                   />
                 </Stack>
               )}
             </Box>
           </Box>
         </Box>
-        <Footer />
       </Layout>
       <Suspense fallback={<LoadingBackdrop />}>
         {hasRole([roles.publisher]) && addGameDialogOpen !== undefined && (
@@ -360,8 +433,9 @@ const Landing = (props: ILandingProps) => {
             showUserRating={!!userId}
             userRating={selectedGame ? (relatedRatings.data ?? ratings.data)?.[selectedGame.id] : undefined}
             open={!!selectedGame}
-            handleClose={handleCloseGameDetails}
-            handleSelectGame={handleOpenGameDetails}
+            handleClose={closeGame}
+            handleSelectGame={game => handleOpenGameDetails(game, true)}
+            handleBack={canGoBackInGame ? gameBack : undefined}
           />
         )}
       </Suspense>

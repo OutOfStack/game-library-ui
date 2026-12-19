@@ -18,7 +18,7 @@ const renderAt = (path: string) => {
 
 test('serves the lazily loaded catalog at the root', async () => {
   renderAt('/')
-  expect(await screen.findByRole('group', { name: 'sorting' })).toBeInTheDocument()
+  expect(await screen.findByRole('group', { name: 'Sort by' })).toBeInTheDocument()
 })
 
 test('serves the GitHub callback at the redirect path registered with GitHub', async () => {
