@@ -79,10 +79,9 @@ test.each([
 })
 
 test('shows the rating out of 5 and lists stores before other links', () => {
-  renderDetails({ game: { ...game, ratingCount: 12, websites: ['https://x.com/game', 'https://store.steampowered.com/app/1'] } })
+  renderDetails({ game: { ...game, websites: ['https://x.com/game', 'https://store.steampowered.com/app/1'] } })
 
   expect(document.body).toHaveTextContent('4.0 / 5')
-  expect(screen.getByText('12 ratings')).toBeInTheDocument()
   const websites = screen.getAllByRole('link').map(l => l.textContent).filter(name => name === 'Steam' || name === 'X')
   expect(websites).toEqual(['Steam', 'X'])
 })

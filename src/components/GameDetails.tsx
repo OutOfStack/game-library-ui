@@ -104,7 +104,7 @@ const metaListSx = {
   m: 0
 }
 
-const GameRating = ({ rating, count }: { rating: number, count?: number }) => {
+const GameRating = ({ rating }: { rating: number }) => {
   if (rating <= 0) {
     return <Typography variant="body2" sx={{ color: 'text.secondary' }}>Not rated yet</Typography>
   }
@@ -115,11 +115,6 @@ const GameRating = ({ rating, count }: { rating: number, count?: number }) => {
         {To1Precision(rating)}
         <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}> / 5</Box>
       </Box>
-      {count !== undefined && (
-        <Typography sx={{ fontFamily: monoFont, fontSize: 12, color: 'text.secondary', ml: 0.5 }}>
-          {count.toLocaleString()} {count === 1 ? 'rating' : 'ratings'}
-        </Typography>
-      )}
     </Stack>
   )
 }
@@ -316,7 +311,7 @@ const GameDetails = (props: IGameDetailsProps) => {
                 >
                   {game.name}
                 </Typography>
-                <GameRating rating={game.rating} count={game.ratingCount} />
+                <GameRating rating={game.rating} />
               </Stack>
 
               <Box component="dl" sx={{ ...metaListSx, gridArea: 'facts', alignSelf: 'start' }}>
