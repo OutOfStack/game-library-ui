@@ -186,7 +186,7 @@ const Landing = (props: ILandingProps) => {
     }
   }, [details.data, details.error])
 
-  // ponytail: the details endpoint returns rating 0 while the list has the real one; drop once the backend is fixed
+  // ponytail: the details endpoint returns rating 0 for games without user ratings; drop once game-library's fix/details-rating-fallback is deployed
   const [listRatings, setListRatings] = useState<Record<number, number>>({})
 
   const handleOpenGameDetails = (game: IGame | IGameSummary, related = false) => {
