@@ -186,13 +186,7 @@ const Landing = (props: ILandingProps) => {
     }
   }, [details.data, details.error])
 
-  // ponytail: the details endpoint returns rating 0 for games without user ratings; drop once game-library's fix/details-rating-fallback is deployed
-  const [listRatings, setListRatings] = useState<Record<number, number>>({})
-
-  const handleOpenGameDetails = (game: IGame | IGameSummary, related = false) => {
-    setListRatings(r => ({ ...r, [game.id]: game.rating }))
-    openGame(game.id, related)
-  }
+  const handleOpenGameDetails = (game: IGame | IGameSummary, related = false) => openGame(game.id, related)
   //#endregion
 
   //#region add game
@@ -257,12 +251,6 @@ const Landing = (props: ILandingProps) => {
     [publisherParam, 'Publisher', publisher && facetName(topPublishers, publisher)],
     [developerParam, 'Developer', developer && facetName(topDevelopers, developer)]
   ] as const).filter(([, , value]) => value)
-
-  const shownGame = selectedGame && {
-    ...selectedGame,
-    // the catalog is refetched after rating; the snapshot only covers related games outside the page
-    rating: selectedGame.rating || data.find(g => g.id === selectedGame.id)?.rating || listRatings[selectedGame.id] || 0
-  }
 
   return (
     <>
@@ -441,7 +429,7 @@ const Landing = (props: ILandingProps) => {
         {requestedId !== undefined && (
           <GameDetails
             key={userId}
-            game={shownGame}
+            game={selectedGame}
             showUserRating={!!userId}
             userRating={selectedGame ? (relatedRatings.data ?? ratings.data)?.[selectedGame.id] : undefined}
             open={!!selectedGame}

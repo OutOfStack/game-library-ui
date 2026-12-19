@@ -346,12 +346,6 @@ test('shows the open game and filters in the url, and closing steps back through
   expect(await screen.findByRole('dialog')).toBeInTheDocument()
 })
 
-test('a shared link shows the catalog rating while the details endpoint reports none', async () => {
-  fetchDetails.mockImplementation(() => Response.json({ ...details, rating: 0 }))
-  renderLanding('/?game=1')
-  const dialog = await screen.findByRole('dialog')
-  await waitFor(() => expect(dialog).toHaveTextContent('4.0 / 5'))
-})
 
 test('a search still settling waits for the dialog to close instead of rewriting its entry', async () => {
   renderLanding()
@@ -444,14 +438,10 @@ test('refreshes ratings and game data after saving and loads related ratings sep
   expect(client.getQueryData(['ratings', user, [1]])).toEqual({ 1: 4 })
 })
 
-test('shows the refreshed catalog rating after rating while the details endpoint reports none', async () => {
+test('shows the refreshed details rating after rating', async () => {
   user = role = 'user'
-  fetchDetails.mockImplementation(() => Response.json({ ...details, rating: 0 }))
-  const catalog = request.getMockImplementation()!
   let averageRating = 4
-  request.mockImplementation((url, config) => new URL(url).pathname === '/api/games' && config.method !== 'POST'
-    ? Response.json({ games: [{ ...catalogGame, rating: averageRating }], count: 25 })
-    : catalog(url, config))
+  fetchDetails.mockImplementation(() => Response.json({ ...details, rating: averageRating }))
   renderLanding()
   const dialog = await openDetails()
   await waitFor(() => expect(dialog).toHaveTextContent('4.0 / 5'))
@@ -492,11 +482,11 @@ test('shows rating validation errors without refreshing or replacing the saved r
   expect(fetchRatings).toHaveBeenCalledTimes(1)
 })
 
-test('falls back to the list rating and steps back through related games', async () => {
+test('steps back through related games', async () => {
   fetchDetails
-    .mockReturnValueOnce(Response.json({ ...details, rating: 0 }))
-    .mockReturnValueOnce(Response.json({ ...details, id: 2, name: 'Related Game', rating: 0, similarGames: [] }))
-    .mockImplementation(() => Response.json({ ...details, rating: 0 }))
+    .mockReturnValueOnce(Response.json(details))
+    .mockReturnValueOnce(Response.json({ ...details, id: 2, name: 'Related Game', rating: 3, similarGames: [] }))
+    .mockImplementation(() => Response.json(details))
   renderLanding()
 
   const dialog = within(await openDetails())

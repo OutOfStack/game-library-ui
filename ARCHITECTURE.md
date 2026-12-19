@@ -98,15 +98,6 @@ store.
 - Theme-wide rules (focus ring, touch targets, motion) belong in `App`'s theme overrides, not in
   per-component `sx`.
 
-## Known workarounds
-
-- The details endpoint returned `rating: 0` for games no user had rated yet: the games list falls back
-  to the scaled IGDB rating, details did not. `Landing` covers it by falling back to the refreshed
-  catalog rating, then to the rating captured when a related game was opened (`listRatings`), marked
-  with a `ponytail:` comment. The backend fix is on the game-library branch
-  `fix/details-rating-fallback`. Once it is deployed, remove `listRatings`, the catalog lookup and the
-  test that rates a game while details report 0.
-
 ## Testing and delivery
 
 - Tests sit next to their code. `Landing.test.tsx` drives the page through a `MemoryRouter` and a
