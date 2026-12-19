@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { ReactNode } from 'react'
 import moment from 'moment'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -99,7 +99,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const CurrentUrl = () => <output>{useLocation().search}</output>
+const CurrentUrl = () => <>
+  <output>{useLocation().search}</output>
+  <button onClick={useNavigate().bind(null, 1)}>History forward</button>
+</>
 
 const renderLanding = (path = '/') => {
   const client = createQueryClient()
@@ -120,10 +123,10 @@ const catalogRequests = () => request.mock.calls
   .map(([url]) => new URL(url))
 
 const lastCatalogQuery = () => Object.fromEntries(catalogRequests().at(-1)!.searchParams)
-const currentUrl = () => Object.fromEntries(new URLSearchParams(screen.getByRole('status').textContent ?? ''))
+const currentUrl = () => Object.fromEntries(new URLSearchParams(screen.getByRole('status', { hidden: true }).textContent ?? ''))
 
 const openDetails = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: /Catalog Game logo/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Catalog Game cover/ }))
   return screen.findByRole('dialog')
 }
 
@@ -151,7 +154,7 @@ test('waits for game details before opening the modal', async () => {
   fetchDetails.mockReturnValueOnce(new Promise(resolve => { resolveDetails = resolve }))
   renderLanding()
 
-  fireEvent.click(await screen.findByRole('button', { name: /Catalog Game logo/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Catalog Game cover/ }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
   resolveDetails(Response.json(details))
@@ -165,17 +168,19 @@ test('keeps the current modal state when detail requests fail', async () => {
     .mockReturnValueOnce(Response.json({ error: 'related failed' }, { status: 500 }))
   renderLanding()
 
-  const catalogCard = await screen.findByRole('button', { name: /Catalog Game logo/ })
+  const catalogCard = await screen.findByRole('button', { name: /Catalog Game cover/ })
   fireEvent.click(catalogCard)
   expect(await screen.findByText('initial failed')).toBeInTheDocument()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await waitFor(() => expect(currentUrl()).toEqual({}))
 
   fireEvent.click(catalogCard)
   const dialog = await screen.findByRole('dialog')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Open Related Game' }))
 
   expect(await screen.findByText('related failed')).toBeInTheDocument()
-  await waitFor(() => expect(within(dialog).getByRole('heading', { name: 'Catalog Game' })).toBeInTheDocument())
+  await waitFor(() => expect(currentUrl()).toEqual({ game: '1' }))
+  expect(within(dialog).getByRole('heading', { name: 'Catalog Game' })).toBeInTheDocument()
 })
 
 test('closing the dialog cancels a pending related game request', async () => {
@@ -302,16 +307,93 @@ test('restores sorting and filters from the url and keeps both in sync', async (
   toggleGenre()
   expect(lastCatalogQuery()).toMatchObject({ orderBy: 'releaseDate', genre: '1' })
   expect(currentUrl()).toEqual({ orderBy: 'releaseDate', genre: '1', search: 'mario' })
+  // both the sidebar facet and the mobile pill report the selection to assistive tech
+  expect(screen.getAllByRole('button', { name: 'Action', pressed: true })).toHaveLength(2)
 
   toggleGenre()
   expect(lastCatalogQuery()).not.toHaveProperty('genre')
   expect(currentUrl()).toEqual({ orderBy: 'releaseDate', search: 'mario' })
 })
 
-test('shows an error when the catalog cannot be loaded', async () => {
+test('shows an error when the catalog cannot be loaded and retries it', async () => {
   request.mockReturnValueOnce(Response.json({ error: 'catalog failed' }, { status: 500 }))
   renderLanding()
-  expect(await screen.findByText('catalog failed')).toBeInTheDocument()
+  expect(await screen.findByRole('alert')).toHaveTextContent('catalog failed')
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByText('Catalog Game')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('shows the open game and filters in the url, and closing steps back through history', async () => {
+  renderLanding('/?genre=1&game=1')
+  const dialog = within(await screen.findByRole('dialog'))
+  // a shared link has no catalog behind it, so closing drops the game in place
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  await waitFor(() => expect(currentUrl()).toEqual({ genre: '1' }))
+  await waitFor(() => expect(dialog.queryByText('Catalog Game')).not.toBeInTheDocument())
+
+  fireEvent.click(await screen.findByRole('button', { name: /Catalog Game cover/ }))
+  await waitFor(() => expect(currentUrl()).toEqual({ genre: '1', game: '1' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Open Related Game' }))
+  await waitFor(() => expect(currentUrl()).toEqual({ genre: '1', game: '2' }))
+  // closing after a related game returns to the catalog entry, not the previous game
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  await waitFor(() => expect(currentUrl()).toEqual({ genre: '1' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  fireEvent.click(screen.getByRole('button', { name: 'History forward', hidden: true }))
+  await waitFor(() => expect(currentUrl()).toEqual({ genre: '1', game: '1' }))
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
+})
+
+test('a shared link shows the catalog rating while the details endpoint reports none', async () => {
+  fetchDetails.mockImplementation(() => Response.json({ ...details, rating: 0 }))
+  renderLanding('/?game=1')
+  const dialog = await screen.findByRole('dialog')
+  await waitFor(() => expect(dialog).toHaveTextContent('4.0 / 5'))
+})
+
+test('a search still settling waits for the dialog to close instead of rewriting its entry', async () => {
+  renderLanding()
+  const cover = await screen.findByRole('button', { name: /Catalog Game cover/ })
+  fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'mario' } })
+  fireEvent.click(cover)
+  await waitFor(() => expect(currentUrl()).toEqual({ game: '1' }))
+  await act(() => new Promise(resolve => setTimeout(resolve, 400)))
+  expect(currentUrl()).toEqual({ game: '1' })
+
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  await waitFor(() => expect(currentUrl()).toEqual({ search: 'mario' }))
+})
+
+test('clear all also drops a search that has not settled yet', async () => {
+  renderLanding('/?genre=1&publisher=2')
+  await screen.findByRole('button', { name: 'Clear all' })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'mario' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+  act(() => { vi.advanceTimersByTime(400) })
+  expect(currentUrl()).toEqual({})
+  expect(screen.getByLabelText('Search')).toHaveValue('')
+})
+
+test('lists active filters, removes them one by one or all at once, and explains an empty result', async () => {
+  request.mockImplementation((url: string) => {
+    const { pathname } = new URL(url)
+    if (pathname === '/api/genres/top') return Response.json([{ id: 1, name: 'Action' }])
+    if (pathname === '/api/games') return Response.json({ games: [], count: 0 })
+    return Response.json([])
+  })
+  renderLanding('/?search=zzz&genre=1')
+  expect(await screen.findByRole('heading', { name: 'No games match “zzz”' })).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove genre Action' }))
+  await waitFor(() => expect(currentUrl()).toEqual({ search: 'zzz' }))
+  expect(screen.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument()
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Show all games' }))
+  await waitFor(() => expect(currentUrl()).toEqual({}))
+  expect(await screen.findByRole('heading', { name: 'No games yet' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Search')).toHaveValue('')
 })
 
 test('lets only verified publishers add games', async () => {
@@ -391,4 +473,24 @@ test('shows rating validation errors without refreshing or replacing the saved r
   expect(await screen.findByText('rating: Invalid rating')).toBeInTheDocument()
   expect(dialog.querySelector('input[value="2"]:checked')).toBeTruthy()
   expect(fetchRatings).toHaveBeenCalledTimes(1)
+})
+
+test('falls back to the list rating and steps back through related games', async () => {
+  fetchDetails
+    .mockReturnValueOnce(Response.json({ ...details, rating: 0 }))
+    .mockReturnValueOnce(Response.json({ ...details, id: 2, name: 'Related Game', rating: 0, similarGames: [] }))
+    .mockImplementation(() => Response.json({ ...details, rating: 0 }))
+  renderLanding()
+
+  const dialog = within(await openDetails())
+  expect(dialog.getByText('4.0')).toBeInTheDocument()
+  expect(dialog.queryByRole('button', { name: 'Back to previous game' })).not.toBeInTheDocument()
+
+  fireEvent.click(dialog.getByRole('button', { name: 'Open Related Game' }))
+  expect(await dialog.findByRole('heading', { name: 'Related Game' })).toBeInTheDocument()
+  expect(dialog.getByText('3.0')).toBeInTheDocument()
+
+  fireEvent.click(dialog.getByRole('button', { name: 'Back to previous game' }))
+  expect(await dialog.findByRole('heading', { name: 'Catalog Game' })).toBeInTheDocument()
+  expect(dialog.queryByRole('button', { name: 'Back to previous game' })).not.toBeInTheDocument()
 })

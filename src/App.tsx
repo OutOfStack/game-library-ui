@@ -1,13 +1,13 @@
-import { Suspense, useMemo, useState, lazy } from 'react'
+import { Suspense, useEffect, useMemo, useState, lazy } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { Container, CssBaseline, Typography, useMediaQuery } from '@mui/material'
 import { ThemeProvider, createTheme, StyledEngineProvider } from '@mui/material/styles'
-import { GoogleOAuthProvider } from '@react-oauth/google'
 import { QueryClientProvider } from '@tanstack/react-query'
 
 import Header from './components/Header'
 import GitHubCallbackPage from './views/GitHubCallback'
 import { createQueryClient } from './utils/queryClient'
+import { monoFont } from './utils/format'
 const Landing = lazy(() => import('./views/Landing'))
 
 
@@ -29,8 +29,10 @@ const App = () => {
   const [darkMode, setDarkMode] = useState(getIsDarkMode())
 
   const theme = useMemo(() => {
-    const accent = 'hsl(188, 72%, 52%)'
     const dark = {
+      // light accent: dark text on fills keeps contrast
+      accent: 'hsl(188, 72%, 52%)',
+      accentText: '#0b0c0e',
       bg: '#0b0c0e',
       paper: '#141518',
       paperHover: '#1c1d22',
@@ -41,6 +43,9 @@ const App = () => {
       lineHi: 'rgba(255,255,255,0.12)',
     }
     const light = {
+      // deeper accent so accent text stays readable on paper (~5:1)
+      accent: 'hsl(188, 72%, 30%)',
+      accentText: '#fff',
       bg: '#F6F5F2',
       paper: '#FFFFFF',
       paperHover: '#FAF9F6',
@@ -55,7 +60,7 @@ const App = () => {
     return createTheme({
       palette: {
         mode: darkMode ? 'dark' : 'light',
-        primary: { main: accent, contrastText: '#fff' },
+        primary: { main: c.accent, contrastText: c.accentText },
         secondary: { main: c.textSecondary },
         background: { default: c.bg, paper: c.paper },
         divider: c.line,
@@ -70,19 +75,34 @@ const App = () => {
         h3: { fontFamily: 'Fraunces, serif', fontWeight: 600, letterSpacing: '-0.02em' },
         h4: { fontFamily: 'Fraunces, serif', fontWeight: 600, letterSpacing: '-0.015em' },
         h5: { fontFamily: 'Fraunces, serif', fontWeight: 600, letterSpacing: '-0.01em' },
-        overline: { fontFamily: 'JetBrains Mono, ui-monospace, monospace', letterSpacing: '0.08em', fontWeight: 500, fontSize: 11 },
+        overline: { fontFamily: monoFont, letterSpacing: '0.08em', fontWeight: 500, fontSize: 11 },
         button: { textTransform: 'none' as const, fontWeight: 600, letterSpacing: 0 },
       },
       components: {
         MuiCssBaseline: {
           styleOverrides: {
             body: { backgroundColor: c.bg, color: c.textPrimary },
+            // One Lagoon ring for keyboard focus everywhere; text fields keep their own focused border,
+            // and programmatically focused containers (tabindex -1) get none
+            'body :focus-visible:not(input, textarea, [tabindex="-1"])': { outline: `2px solid ${c.accent}`, outlineOffset: 2 },
+            // a card's cover paints over its button's ring, so the whole card wears it
+            'body .MuiCardActionArea-root:focus-visible': { outline: 'none' },
+            'body .MuiCard-root:has(.MuiCardActionArea-root:focus-visible)': { outline: `2px solid ${c.accent}`, outlineOffset: 2 },
+            '@media (prefers-reduced-motion: reduce)': {
+              '*, *::before, *::after': { animationDuration: '0.01ms !important', animationIterationCount: '1 !important', transitionDuration: '0.01ms !important', scrollBehavior: 'auto !important' },
+            },
           },
         },
         MuiButton: {
           styleOverrides: {
             root: { boxShadow: 'none', '&:hover': { boxShadow: 'none' } },
           },
+        },
+        MuiIconButton: {
+          styleOverrides: { root: ({ theme }) => ({ [theme.breakpoints.only('xs')]: { minWidth: 44, minHeight: 44 } }) },
+        },
+        MuiPaginationItem: {
+          styleOverrides: { root: ({ theme }) => ({ [theme.breakpoints.only('xs')]: { minWidth: 44, height: 44 } }) },
         },
         MuiToggleButton: {
           styleOverrides: {
@@ -141,6 +161,10 @@ const App = () => {
     })
   }, [darkMode])
 
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.palette.background.default)
+  }, [theme])
+
   const handleChangeMode = () => {
     setDarkMode(dm => {
       dm = !dm
@@ -176,16 +200,14 @@ const App = () => {
   ])
 
   return (
-    <GoogleOAuthProvider clientId={window._env_.GOOGLE_CLIENT_ID}>
-      <StyledEngineProvider injectFirst>
-        <ThemeProvider theme={theme}>
-          <CssBaseline />
-          <QueryClientProvider client={queryClient}>
-            <RouterProvider router={router} />
-          </QueryClientProvider>
-        </ThemeProvider>
-      </StyledEngineProvider>
-    </GoogleOAuthProvider>
+    <StyledEngineProvider injectFirst>
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </ThemeProvider>
+    </StyledEngineProvider>
   )
 }
 

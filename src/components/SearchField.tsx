@@ -9,13 +9,18 @@ export const Search = styled('div')(({ theme }) => ({
     theme.palette.mode === 'dark'
       ? alpha(theme.palette.common.white, 0.08)
       : alpha(theme.palette.text.primary, 0.04),
-  border: `1px solid ${alpha(theme.palette.text.primary, 0.18)}`,
+  // 0.46 keeps the field's edge at 3:1 against the page in both themes
+  border: `1px solid ${alpha(theme.palette.text.primary, 0.46)}`,
   '&:hover': {
     backgroundColor:
       theme.palette.mode === 'dark'
         ? alpha(theme.palette.common.white, 0.12)
         : alpha(theme.palette.text.primary, 0.06),
-    borderColor: alpha(theme.palette.text.primary, 0.28)
+    borderColor: alpha(theme.palette.text.primary, 0.6)
+  },
+  '&:focus-within': {
+    borderColor: theme.palette.primary.main,
+    boxShadow: `0 0 0 1px ${theme.palette.primary.main}`
   },
   marginLeft: 0,
   width: '100%',
@@ -43,6 +48,11 @@ export const StyledInputBase = styled(InputBase)(({ theme }) => ({
     paddingLeft: `calc(1em + ${theme.spacing(2.5)})`,
     transition: theme.transitions.create('width'),
     width: '100%',
+    // a 44px touch target on phones
+    [theme.breakpoints.down('sm')]: {
+      paddingTop: theme.spacing(1.25),
+      paddingBottom: theme.spacing(1.25)
+    },
     [theme.breakpoints.up('sm')]: {
       width: '18ch',
       '&:focus': {

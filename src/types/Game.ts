@@ -36,6 +36,7 @@ interface IGameMode {
 }
 
 interface IGameDetails extends IGame {
+	ratingCount?: number,
 	trailers: string[],
 	gameModes: IGameMode[],
 	similarGames: IGameSummary[],

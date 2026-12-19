@@ -7,6 +7,8 @@ export const ToCurrency = (number: number): string => {
   return formatter.format(number)
 }
 
+export const monoFont = 'JetBrains Mono, ui-monospace, monospace'
+
 export const To1Precision = (number: number): string => {
   return number.toFixed(1).toString()
 }

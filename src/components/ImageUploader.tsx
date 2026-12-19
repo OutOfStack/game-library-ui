@@ -131,7 +131,8 @@ const ImageUploader = (props: ImageUploaderProps) => {
       <Box
         {...getRootProps()}
         sx={{
-          border: '1px dashed #ccc',
+          border: '1px dashed',
+          borderColor: 'text.secondary',
           padding: 2,
           textAlign: 'center',
           cursor: isLoading ? 'not-allowed' : 'pointer',

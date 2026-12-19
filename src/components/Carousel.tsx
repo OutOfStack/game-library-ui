@@ -5,6 +5,8 @@ import CircleIcon from '@mui/icons-material/Circle'
 import ArrowForwardIosOutlinedIcon from '@mui/icons-material/ArrowForwardIosOutlined'
 import ArrowBackIosOutlinedIcon from '@mui/icons-material/ArrowBackIosOutlined'
 import ReactSlick, { CustomArrowProps } from 'react-slick'
+import 'slick-carousel/slick/slick.css'
+import 'slick-carousel/slick/slick-theme.css'
 
 // react-slick is CommonJS: the bundler's default import is its exports object, with the component under `default`
 const Slider = (ReactSlick as unknown as { default?: typeof ReactSlick }).default ?? ReactSlick
@@ -12,7 +14,7 @@ const Slider = (ReactSlick as unknown as { default?: typeof ReactSlick }).defaul
 interface ICarousel {
   imgUrls: string[],
   scrDimensions: {
-    width: number, 
+    width: number,
     height: number
   },
   maxImgHeight: number,
@@ -26,10 +28,11 @@ function NextArrow(props: CustomArrowProps) {
   const matchesXs = useMediaQuery(theme.breakpoints.down('xs'))
 
   return (
-    <IconButton 
-      color="secondary" 
+    <IconButton
+      color="secondary"
       size="medium"
-      className="slick-arrow" 
+      className="slick-arrow"
+      aria-label="Next screenshot"
       onClick={onClick}
       style={{
         position: "absolute",
@@ -53,10 +56,11 @@ function PrevArrow(props: CustomArrowProps) {
   const matchesXs = useMediaQuery(theme.breakpoints.down('xs'))
 
   return (
-    <IconButton 
+    <IconButton
       color="secondary"
       size="medium"
       className="slick-arrow"
+      aria-label="Previous screenshot"
       onClick={onClick}
       style={{
         position: "absolute",
@@ -88,11 +92,11 @@ const Carousel = (props: ICarousel) => {
     nextArrow: <NextArrow />,
     prevArrow: <PrevArrow />,
     dots: true,
-    infinite: true, 
+    infinite: true,
     speed: 500,
     slidesToShow: 1,
     slidesToScroll: 1,
-    swipe: true, 
+    swipe: true,
     arrows: true,
     autoplay: false,
     adaptiveHeight: true,
@@ -120,6 +124,7 @@ const Carousel = (props: ICarousel) => {
               }}
               component="img"
               image={s}
+              alt={`Screenshot ${i + 1} of ${imgUrls.length}`}
             />
           </Card>
         ))}

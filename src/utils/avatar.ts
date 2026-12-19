@@ -79,7 +79,7 @@ export const stringAvatar = (name: string) => {
       background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
       color: '#ffffff',
       fontWeight: 600,
-      fontSize: '1.1rem',
+      fontSize: 14,
       letterSpacing: '0.5px',
       textShadow: '0 1px 2px rgba(0,0,0,0.1)',
       boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
