@@ -12,3 +12,10 @@ export const useTopCompanies = (type: 'dev' | 'pub') => useQuery({
   staleTime: Infinity
 })
 
+export const useAllCompanies = (type: 'dev' | 'pub', enabled: boolean) => useQuery({
+  queryKey: ['top', 'companies', type, 'all'],
+  queryFn: ({ signal }) => queryRequest<ICompany[]>(`${endpoint}/top?type=${type}&all=true`, { ...getRequestConfig, signal }),
+  staleTime: Infinity,
+  enabled
+})
+

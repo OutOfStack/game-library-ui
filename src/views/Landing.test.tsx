@@ -371,6 +371,68 @@ test('clear all also drops a search that has not settled yet', async () => {
   expect(screen.getByLabelText('Search')).toHaveValue('')
 })
 
+test('loads each complete filter list on demand and keeps selections outside the top eight', async () => {
+  request.mockImplementation((url: string) => {
+    const { pathname, searchParams } = new URL(url)
+    if (pathname === '/api/games') return Response.json({ games: [catalogGame], count: 25 })
+    const group = searchParams.get('type') ?? 'genre'
+    const full = pathname === '/api/genres' || searchParams.get('all') === 'true'
+    return Response.json(Array.from({ length: full ? 100 : 10 }, (_, i) => ({ id: i + 1, name: `${group} ${i + 1}` })))
+  })
+  const lists = () => request.mock.calls.filter(([url]) => url.endsWith('/genres') || url.includes('all=true'))
+  renderLanding('/?page=2')
+  expect(await screen.findAllByRole('button', { name: 'All genres' })).toHaveLength(2)
+  expect(lists()).toHaveLength(0)
+  expect(screen.queryByText('genre 9')).not.toBeInTheDocument()
+
+  for (const [type, group] of [['genre', 'genre'], ['developer', 'dev'], ['publisher', 'pub']]) {
+    fireEvent.click(screen.getAllByRole('button', { name: `All ${type}s` })[0])
+    const dialog = within(await screen.findByRole('dialog', { name: `All ${type}s` }))
+    fireEvent.change(dialog.getByRole('searchbox'), { target: { value: 'missing' } })
+    expect(await dialog.findByText('No matches')).toBeInTheDocument()
+    fireEvent.change(dialog.getByRole('searchbox'), { target: { value: ' 100 ' } })
+    fireEvent.click(await dialog.findByRole('button', { name: `${group} 100` }))
+    expect(await screen.findByRole('button', { name: `Remove ${type} ${group} 100` })).toBeInTheDocument()
+    await waitFor(() => expect(lastCatalogQuery()[type]).toBe('100'))
+  }
+  expect(currentUrl()).toEqual({ genre: '100', publisher: '100', developer: '100' })
+  fireEvent.click(screen.getAllByRole('button', { name: 'All developers' })[1])
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByRole('searchbox')).toHaveValue('')
+  fireEvent.click(dialog.getByRole('button', { name: 'Show more' }))
+  expect(dialog.getByRole('button', { name: 'dev 100' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
+  expect(lists()).toHaveLength(3)
+})
+
+test('resolves linked filters from the top response before requesting a full list', async () => {
+  request.mockImplementation((url: string) => {
+    const { pathname, searchParams } = new URL(url)
+    if (pathname === '/api/games') return Response.json({ games: [], count: 0 })
+    if (pathname === '/api/genres/top') return Response.json([{ id: 1, name: 'Action' }])
+    if (searchParams.has('all')) return Response.json([{ id: 42, name: 'Studio' }])
+    return Response.json([{ id: 2, name: 'Press' }])
+  })
+  renderLanding('/?genre=1&publisher=2&developer=42')
+  await screen.findByRole('button', { name: 'Remove developer Studio' })
+  expect(screen.getByRole('button', { name: 'Remove publisher Press' })).toBeInTheDocument()
+  const lists = request.mock.calls.filter(([url]) => url.endsWith('/genres') || url.includes('all=true'))
+  expect(lists).toHaveLength(1)
+  expect(new URL(lists[0][0]).searchParams.get('type')).toBe('dev')
+})
+
+test('retries a failed full list without losing the current filter', async () => {
+  renderLanding('/?genre=1')
+  await screen.findByRole('button', { name: 'Remove genre Action' })
+  request.mockReturnValueOnce(Response.json({ error: 'Lookup failed' }, { status: 500 }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'All genres' })[0])
+  const dialog = within(await screen.findByRole('dialog'))
+  fireEvent.click(await dialog.findByRole('button', { name: 'Retry' }))
+  expect(await dialog.findByRole('button', { name: 'Action' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  expect(currentUrl()).toEqual({ genre: '1' })
+})
+
 test('lists active filters, removes them one by one or all at once, and explains an empty result', async () => {
   request.mockImplementation((url: string) => {
     const { pathname } = new URL(url)

@@ -14,7 +14,7 @@ ambiguous.
 URL (?page, orderBy, search, genre, publisher, developer, game)
   │  useGamesNavigation reads it and writes it back
   ▼
-Landing ──useQuery──▶ useGames / useTopGenres / useTopCompanies / useUserRatings
+Landing ──useQuery──▶ useGames / useTopGenres / useTopCompanies / useGenres / useAllCompanies / useUserRatings
   │                        │
   │                        └─▶ queryRequest ─▶ fetch ─▶ games service
   ▼
@@ -46,7 +46,11 @@ store.
   back instead of piling up entries.
 - `Landing` turns the navigation into query keys and renders:
   - the sort toggles;
-  - the facet sidebar (`FacetGroup`), which becomes labelled pill rows (`MobilePillRow`) on phones;
+  - the facet sidebar (`FacetGroup`), which becomes labelled pill rows (`MobilePillRow`) on phones.
+    Each group opens a searchable `FacetDialog`. Full lists load when opened or when a selected
+    ID from a shared link is missing from the top response. Company lists use
+    `/api/companies/top?type=dev&all=true` or `type=pub`. The dialog search stays local,
+    and selection goes through `handleCategoryChange`.
   - active-filter chips;
   - the card grid with its skeleton, empty, and inline-error states;
   - pagination;
@@ -61,10 +65,10 @@ store.
   `networkMode: 'always'` with `gcTime: 0`, so an account switch never replays another user's writes.
 - Query keys: `['games', filter, pageSize, page]`, `['game', id]`,
   `['ratings', userId, gameIds]`, `['top', 'genres']`, `['top', 'companies', type]`, `['genres']`,
-  `['platforms']`.
+  `['top', 'companies', type, 'all']`, `['platforms']`.
 - After a write, `refreshGames` in `useGames` cancels and then invalidates `games`, `game`, and either
   `ratings` or `top`.
-- Service hooks (`useGames`, `useGenres`, `useTopCompanies`, `usePlatforms`, `useUserRatings`) build
+- Service hooks (`useGames`, `useGenres`, `useTopCompanies`, `useAllCompanies`, `usePlatforms`, `useUserRatings`) build
   URLs from `endpoints` (`src/api-clients/endpoints.ts`). Request configs come from `requestConfig`.
 
 ### Requests (`src/hooks/request`)

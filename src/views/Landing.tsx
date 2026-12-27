@@ -10,6 +10,7 @@ import DateRangeIcon from '@mui/icons-material/DateRangeRounded'
 import StarIcon from '@mui/icons-material/StarHalfRounded'
 
 import Layout from '../components/Layout'
+import FacetDialog, { FacetType } from '../components/FacetDialog'
 import GameCard from '../components/GameCard'
 import LoadingBackdrop from '../components/LoadingBackdrop'
 import Notification from '../components/Notification'
@@ -18,8 +19,8 @@ import { IGame, IGameDetails, IGameSummary, IGamesFilter } from '../types/Game'
 import { roles } from '../types/Auth/User'
 import { monoFont } from '../utils/format'
 import { useGames } from '../hooks/useGames'
-import { useTopGenres } from '../hooks/useGenres'
-import { useTopCompanies } from '../hooks/useCompanies'
+import { useGenres, useTopGenres } from '../hooks/useGenres'
+import { useAllCompanies, useTopCompanies } from '../hooks/useCompanies'
 import { useUserRatings } from '../hooks/useUser'
 import { useAuth } from '../hooks/useAuth'
 import { developerParam, genreParam, publisherParam, searchTextParam, useGamesNavigation } from '../hooks/useGamesNavigation'
@@ -33,18 +34,32 @@ interface IFacetGroupProps {
   title: string
   items: { id: number; name: string }[]
   selected: number
-  onSelect: (type: 'genre' | 'publisher' | 'developer', id: number) => void
-  type: 'genre' | 'publisher' | 'developer'
+  onSelect: (type: FacetType, id: number) => void
+  onShowAll: (type: FacetType) => void
+  type: FacetType
 }
 
-const FacetGroup = ({ title, items, selected, onSelect, type }: IFacetGroupProps) => {
+const AllButton = ({ type, onShowAll }: Pick<IFacetGroupProps, 'type' | 'onShowAll'>) => (
+  <Button
+    size="small"
+    aria-haspopup="dialog"
+    aria-label={`All ${type}s`}
+    onClick={() => onShowAll(type)}
+    sx={{ minWidth: 44, minHeight: { xs: 44, md: 32 } }}
+  >
+    All
+  </Button>
+)
+
+const FacetGroup = ({ title, items, selected, onSelect, onShowAll, type }: IFacetGroupProps) => {
   if (items.length === 0) return null
 
   return (
     <Box sx={{ mb: 3 }}>
-      <Typography component="h2" variant="overline" sx={{ display: 'block', color: 'text.secondary', mb: 0.5 }}>
-        {title}
-      </Typography>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+        <Typography component="h2" variant="overline" color="text.secondary">{title}</Typography>
+        <AllButton type={type} onShowAll={onShowAll} />
+      </Stack>
       <Divider sx={{ mb: 0.5 }} />
       <List dense disablePadding>
         {items.map(item => {
@@ -82,15 +97,7 @@ const FacetGroup = ({ title, items, selected, onSelect, type }: IFacetGroupProps
   )
 }
 
-interface IMobilePillRowProps {
-  title: string
-  items: { id: number; name: string }[]
-  selected: number
-  onSelect: (type: 'genre' | 'publisher' | 'developer', id: number) => void
-  type: 'genre' | 'publisher' | 'developer'
-}
-
-const MobilePillRow = ({ title, items, selected, onSelect, type }: IMobilePillRowProps) => {
+const MobilePillRow = ({ title, items, selected, onSelect, onShowAll, type }: IFacetGroupProps) => {
   const theme = useTheme()
   if (items.length === 0) return null
   return (
@@ -99,7 +106,7 @@ const MobilePillRow = ({ title, items, selected, onSelect, type }: IMobilePillRo
         {title}
       </Typography>
       {/* vertical padding gives each 32px pill a 44px touch target without overlapping the next row */}
-      <Box sx={{ display: 'flex', gap: 0.75, py: 0.75, overflowX: 'auto', '&::-webkit-scrollbar': { display: 'none' } }}>
+      <Box sx={{ display: 'flex', flex: 1, minWidth: 0, gap: 0.75, py: 0.75, overflowX: 'auto', '&::-webkit-scrollbar': { display: 'none' } }}>
         {items.map(item => {
           const isSel = selected === item.id
           return (
@@ -126,6 +133,7 @@ const MobilePillRow = ({ title, items, selected, onSelect, type }: IMobilePillRo
           )
         })}
       </Box>
+      <AllButton type={type} onShowAll={onShowAll} />
     </Box>
   )
 }
@@ -229,6 +237,15 @@ const Landing = (props: ILandingProps) => {
   const topGenres = genres.data?.slice(0, topCategoriesLimit) ?? []
   const topDevelopers = developers.data?.slice(0, topCategoriesLimit) ?? []
   const topPublishers = publishers.data?.slice(0, topCategoriesLimit) ?? []
+  const [openFacet, setOpenFacet] = useState<FacetType | null>(null)
+  // Resolve names for shared links too, after checking the smaller lists.
+  const needsFullList = (type: FacetType, top?: { id: number }[]) =>
+    openFacet === type || (navigation[type] !== 0 && !!top && !top.some(item => item.id === navigation[type]))
+  const fullLists = {
+    genre: useGenres(needsFullList('genre', genres.data)),
+    developer: useAllCompanies('dev', needsFullList('developer', developers.data)),
+    publisher: useAllCompanies('pub', needsFullList('publisher', publishers.data))
+  }
   // a failed catalog shows its own alert, so the same outage isn't reported twice
   const queryError = catalog.isError ? null : ratings.error ?? relatedRatings.error ?? genres.error ?? developers.error ?? publishers.error
 
@@ -242,14 +259,27 @@ const Landing = (props: ILandingProps) => {
   }
 
   const hasSidebarData = topGenres.length > 0 || topDevelopers.length > 0 || topPublishers.length > 0
+  const renderGroups = (Group: React.ComponentType<IFacetGroupProps>) => ([
+    { type: 'genre', title: 'Genre', items: topGenres },
+    { type: 'publisher', title: 'Publisher', items: topPublishers },
+    { type: 'developer', title: 'Developer', items: topDevelopers }
+  ] as const).map(group => (
+    <Group
+      key={group.type} {...group} selected={navigation[group.type]}
+      onSelect={handleCategoryChange} onShowAll={setOpenFacet}
+    />
+  ))
 
   // a category picked from a link may be outside the top lists
-  const facetName = (items: { id: number; name: string }[], id: number) => items.find(i => i.id === id)?.name ?? `#${id}`
+  const facetName = (type: FacetType, items?: { id: number; name: string }[]) => {
+    const id = navigation[type]
+    return items?.find(i => i.id === id)?.name ?? fullLists[type].data?.find(i => i.id === id)?.name ?? `#${id}`
+  }
   const activeFilters = ([
     [searchTextParam, 'Search', searchText],
-    [genreParam, 'Genre', genre && facetName(topGenres, genre)],
-    [publisherParam, 'Publisher', publisher && facetName(topPublishers, publisher)],
-    [developerParam, 'Developer', developer && facetName(topDevelopers, developer)]
+    [genreParam, 'Genre', genre && facetName('genre', genres.data)],
+    [publisherParam, 'Publisher', publisher && facetName('publisher', publishers.data)],
+    [developerParam, 'Developer', developer && facetName('developer', developers.data)]
   ] as const).filter(([, , value]) => value)
 
   return (
@@ -302,11 +332,7 @@ const Landing = (props: ILandingProps) => {
 
           {/* Mobile: horizontal scroll category pills */}
           {!matchesMd && hasSidebarData && (
-            <Stack sx={{ pb: 1.5 }}>
-              <MobilePillRow title="Genre" items={topGenres} selected={navigation.genre} onSelect={handleCategoryChange} type="genre" />
-              <MobilePillRow title="Publisher" items={topPublishers} selected={navigation.publisher} onSelect={handleCategoryChange} type="publisher" />
-              <MobilePillRow title="Developer" items={topDevelopers} selected={navigation.developer} onSelect={handleCategoryChange} type="developer" />
-            </Stack>
+            <Stack sx={{ pb: 1.5 }}>{renderGroups(MobilePillRow)}</Stack>
           )}
 
           {/* 2-col layout: sidebar + grid */}
@@ -314,9 +340,7 @@ const Landing = (props: ILandingProps) => {
             {/* Sidebar — md+ only */}
             {hasSidebarData && (
               <Box sx={{ display: { xs: 'none', md: 'block' }, position: 'sticky', top: 80, alignSelf: 'start' }}>
-                <FacetGroup title="Genre" items={topGenres} selected={navigation.genre} onSelect={handleCategoryChange} type="genre" />
-                <FacetGroup title="Publisher" items={topPublishers} selected={navigation.publisher} onSelect={handleCategoryChange} type="publisher" />
-                <FacetGroup title="Developer" items={topDevelopers} selected={navigation.developer} onSelect={handleCategoryChange} type="developer" />
+                {renderGroups(FacetGroup)}
               </Box>
             )}
 
@@ -417,6 +441,18 @@ const Landing = (props: ILandingProps) => {
           </Box>
         </Box>
       </Layout>
+      {openFacet && (
+        <FacetDialog
+          type={openFacet}
+          query={fullLists[openFacet]}
+          selected={navigation[openFacet]}
+          onClose={() => setOpenFacet(null)}
+          onSelect={id => {
+            handleCategoryChange(openFacet, id)
+            setOpenFacet(null)
+          }}
+        />
+      )}
       <Suspense fallback={<LoadingBackdrop />}>
         {hasRole([roles.publisher]) && addGameDialogOpen !== undefined && (
           <AddGameModal
