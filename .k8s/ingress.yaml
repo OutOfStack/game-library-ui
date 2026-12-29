@@ -10,6 +10,7 @@ metadata:
         nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
         nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
 spec:
+    ingressClassName: public
     tls:
       - hosts:
           - _K8S_URL_
@@ -39,6 +40,7 @@ metadata:
         nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
         nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
 spec:
+    ingressClassName: public
     tls:
       - hosts:
           - _UI_URL_
